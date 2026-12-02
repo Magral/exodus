@@ -1,6 +1,6 @@
 -- Pure model. Renderers read snapshots; no GUI or system APIs.
 local random = require "visual_core.random"
-local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255 }
+local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5 }
 local function clamp(v, a, b) return math.max(a, math.min(v, b)) end
 local function dist2(a, b)
     local x, y = a.x - b.x, a.y - b.y
@@ -18,7 +18,7 @@ function M.new(seed)
     local rng = random.new(seed)
     local w = { seed = seed, time = 0, cargo = 0, value = 0, threat = 0,
         ship = { x=M.ship_x, y=M.ship_y },
-        player = { x=M.ship_x, y=M.ship_y, hp=100, shield=50, cooldown=0 },
+        player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=M.max_shield, cooldown=0 },
         resources = {}, enemies = {}, tiles = {}, extraction = 0, shot = nil }
     local land, loot, foes = rng:fork("land"), rng:fork("loot"), rng:fork("fauna")
     for y=1,7 do
@@ -97,7 +97,7 @@ function M.step(w, dt)
     if p.hp <= 0 then w.outcome="dead"; w.extraction=0; return end
     if w.cargo > 0 and dist2(p,w.ship)<=44^2 then
         w.extraction=w.extraction+dt
-        if w.extraction>=1.5 then w.outcome="extracted" end
+        if w.extraction>=M.extract_seconds then w.outcome="extracted" end
     else w.extraction=0 end
 end
 function M.reward(w)

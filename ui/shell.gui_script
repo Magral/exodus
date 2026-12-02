@@ -44,7 +44,7 @@ end
 local function frame(self,title)
     clear(self)
     rect(self,640,360,1280,720,color(.035,.055,.075))
-    text(self,640,664,title,1.35)
+    if title then text(self,640,664,title,1.35) end
 end
 local ship,map,landing,settle,draw_world
 ship=function(self)
@@ -66,18 +66,122 @@ map=function(self)
     button(self,470,200,270,"На корабль",function() assert(state.transition(self.state,"SHIP")); ship(self) end)
 end
 local function position(n,a) gui.set_position(n,v(ox+a.x,oy+a.y)) end
+local PANEL=color(.032,.066,.094,.96)
+local EDGE=color(.17,.34,.43)
+local WHITE=color(.85,.93,.97)
+local MUTED=color(.55,.70,.78)
+local GREEN=color(.44,.80,.62)
+local AMBER=color(.97,.71,.35)
+local MAP_X,MAP_Y,MAP_W,MAP_H=1125,659,92,66
+
+local function label(self,x,y,value,scale,tint,pivot)
+    local n=text(self,x,y,value,scale,tint)
+    gui.set_pivot(n,pivot or gui.PIVOT_W)
+    return n
+end
+
+local function panel(self,x,y,w,h)
+    rect(self,x,y,w,h,EDGE)
+    rect(self,x,y,w-2,h-2,PANEL)
+end
+
+local function meter(self,x,y,width,name,tint)
+    label(self,x,y+11,name,.54,MUTED)
+    local current=label(self,x+width,y+11,"",.54,WHITE,gui.PIVOT_E)
+    rect(self,x+width/2,y-2,width,6,color(.13,.21,.27))
+    local strip=rect(self,x,y-2,width,6,tint)
+    gui.set_pivot(strip,gui.PIVOT_W)
+    return { current=current, strip=strip, width=width }
+end
+
+local function update_meter(bar,value,maximum)
+    local display=math.ceil(value)
+    if display~=bar.value then
+        gui.set_text(bar.current,string.format("%d/%d",display,maximum))
+        bar.value=display
+    end
+    local ratio=math.max(0,math.min(1,value/maximum))
+    if ratio~=bar.ratio then
+        gui.set_enabled(bar.strip,ratio>0)
+        if ratio>0 then gui.set_size(bar.strip,v(bar.width*ratio,6)) end
+        bar.ratio=ratio
+    end
+end
+
+local function map_position(node,entity)
+    local x=MAP_X+(entity.x/expedition.width-.5)*(MAP_W-10)
+    local y=MAP_Y+(entity.y/expedition.height-.5)*(MAP_H-10)
+    gui.set_position(node,v(x,y))
+end
+
+local function readout(node,value)
+    if gui.get_text(node)~=value then gui.set_text(node,value) end
+end
+
+local function draw_pause(self)
+    release(self)
+    state.pause(self.state,true)
+    local first_overlay, world_buttons=#self.nodes+1,self.buttons
+    self.buttons={}
+    rect(self,640,360,1280,720,color(.01,.02,.03,.78))
+    panel(self,640,360,418,216)
+    text(self,640,422,"ПАУЗА",1.3,WHITE)
+    text(self,640,375,"Экспедиция остановлена",.75,MUTED)
+    button(self,640,316,302,"Продолжить",function()
+        for i=#self.nodes,first_overlay,-1 do
+            gui.delete_node(self.nodes[i])
+            self.nodes[i]=nil
+        end
+        self.buttons=world_buttons
+        state.pause(self.state,false)
+    end)
+end
+
+local function create_hud(self)
+    panel(self,218,660,276,88)
+    local hp=meter(self,94,674,248,"Здоровье",color(.86,.27,.25))
+    local shield=meter(self,94,638,248,"Щит",color(.26,.65,.89))
+    text(self,640,678,"ЭРИДАН IV",1.10,WHITE)
+    text(self,640,646,"ЛЕСНОЙ БИОМ · РАЗВЕДКА",.57,MUTED)
+    panel(self,1022,660,356,88)
+    local cargo=label(self,860,682,"",.58,WHITE)
+    local threat=label(self,860,660,"",.58,WHITE)
+    local extraction=label(self,860,638,"",.54,MUTED)
+    panel(self,MAP_X,MAP_Y,MAP_W,MAP_H)
+    rect(self,MAP_X,MAP_Y,MAP_W-12,1,EDGE)
+    rect(self,MAP_X,MAP_Y,1,MAP_H-12,EDGE)
+    local station=rect(self,0,0,7,7,GREEN)
+    local player=rect(self,0,0,6,6,WHITE)
+    map_position(station,self.world.ship)
+    self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player}
+    button(self,1108,51,180,"Пауза",function() draw_pause(self) end)
+end
+
 local function refresh(self)
     local w=self.world
     position(self.player,w.player)
     for i,r in ipairs(w.resources) do gui.set_enabled(self.resources[i],not r.taken) end
     for i,e in ipairs(w.enemies) do position(self.enemies[i],e); gui.set_enabled(self.enemies[i],e.hp>0) end
-    gui.set_text(self.hud,string.format("Здоровье %d   Щит %d   Груз %d/%d",math.ceil(w.player.hp),math.ceil(w.player.shield),w.cargo,expedition.capacity))
-    gui.set_text(self.status,string.format("Угроза %d%%  |  Эвакуация %d%%",math.floor(w.threat*100),math.min(100,math.floor(w.extraction/1.5*100))))
+    local hud=self.hud
+    update_meter(hud.hp,w.player.hp,expedition.max_hp)
+    update_meter(hud.shield,w.player.shield,expedition.max_shield)
+    readout(hud.cargo,string.format("Груз  %d/%d",w.cargo,expedition.capacity))
+    local high=w.threat>=.55
+    readout(hud.threat,"Угроза  "..(high and "высокая" or w.threat>=.25 and "средняя" or "низкая"))
+    gui.set_color(hud.threat,high and AMBER or WHITE)
+    if w.extraction>0 then
+        readout(hud.extraction,string.format("Эвакуация  %d%%",math.min(100,math.floor(w.extraction/expedition.extract_seconds*100))))
+    elseif w.cargo>0 then
+        readout(hud.extraction,"Возвращайтесь к кораблю")
+    else
+        readout(hud.extraction,"Соберите груз")
+    end
+    map_position(hud.player,w.player)
     gui.set_enabled(self.shot,w.shot~=nil)
     if w.shot then position(self.shot,w.shot) end
 end
 draw_world=function(self)
-    frame(self,"ЭРИДАН IV — РАЗВЕДКА")
+    frame(self)
     self.resources={}; self.enemies={}
     for _,t in ipairs(self.world.tiles) do
         rect(self,ox+t.x,oy+t.y,80,expedition.height/7+1,color(.09+t.shade*.06,.15+t.shade*.09,.11+t.shade*.045))
@@ -96,9 +200,8 @@ draw_world=function(self)
     end
     self.player=rect(self,0,0,22,29,color(.84,.9,.91))
     self.shot=rect(self,0,0,32,32,color(.99,.75,.28,.8))
-    self.hud=text(self,310,625,"",.82)
-    self.status=text(self,955,625,"",.82)
-    text(self,640,57,"Нажмите и ведите палец · вернитесь к кораблю с грузом",.8)
+    create_hud(self)
+    text(self,555,51,"Нажмите и ведите палец · вернитесь к кораблю с грузом",.67,MUTED)
     self.stick_base=disc(self,joystick.radius*2,color(.065,.13,.17,.72))
     self.stick_thumb=disc(self,35,color(.51,.76,.76,.8))
     gui.set_enabled(self.stick_base,false)
@@ -138,10 +241,22 @@ settle=function(self)
     button(self,640,220,330,"На корабль",confirm)
     self.confirm=confirm
 end
+local function step_frame(self,dt)
+    if self.state.current~="EXPEDITION" or self.state.paused then return end
+    clock.advance(self.clock,dt,function(fixed) expedition.step(self.world,fixed) end)
+    refresh(self)
+    if self.world.outcome then settle(self) end
+end
 local function smoke(self)
     local initial=self.profile.credits
     assert(state.transition(self.state,"STAR_MAP")); map(self)
     assert(landing(self))
+    draw_pause(self)
+    local before=self.world.time
+    step_frame(self,1/30)
+    assert(self.state.paused and self.world.time==before)
+    self.buttons[1].fn()
+    assert(not self.state.paused)
     expedition.target(self.world,245,255)
     for i=1,90 do expedition.step(self.world,1/30) end
     assert(self.world.cargo>=1)
@@ -159,6 +274,7 @@ local function smoke(self)
 end
 function init(self)
     msg.post(".","acquire_input_focus")
+    gui.set_safe_area_mode(gui.SAFE_AREA_BOTH)
     self.nodes={}; self.buttons={}; self.state=state.new(); self.clock=clock.new()
     self.profile=storage.load() or profile.new(math.floor(os.time())%2147483646)
     assert(state.transition(self.state,"SHIP")); ship(self)
@@ -172,10 +288,7 @@ function init(self)
 end
 function update(self,dt)
     if self.smoke then self.smoke=false; smoke(self); return end
-    if self.state.current~="EXPEDITION" then return end
-    clock.advance(self.clock,dt,function(fixed) expedition.step(self.world,fixed) end)
-    refresh(self)
-    if self.world.outcome then settle(self) end
+    step_frame(self,dt)
 end
 local function update_stick(self,a)
     local pos=gui.screen_to_local(self.stick_base,v(a.screen_x,a.screen_y))
@@ -190,7 +303,7 @@ local function press(self,source,a)
     for _,button in ipairs(self.buttons) do
         if gui.pick_node(button.node,a.x,a.y) then button.fn(); return true end
     end
-    if not self.stick_base or not a.screen_x or not a.screen_y then return end
+    if self.state.paused or not self.stick_base or not a.screen_x or not a.screen_y then return end
     local pos=gui.screen_to_local(self.stick_base,v(a.screen_x,a.screen_y))
     if pos.x<ox or pos.x>ox+expedition.width or pos.y<oy or pos.y>oy+expedition.height then return end
     self.pointer,self.touch_id,self.stick_origin=source,a.id,pos
