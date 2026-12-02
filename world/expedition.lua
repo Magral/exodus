@@ -40,16 +40,30 @@ function M.new(seed)
 end
 function M.target(w, x, y)
     if w.outcome then return end
+    w.axis_x, w.axis_y = nil, nil
     w.target_x, w.target_y = clamp(x, 20, M.width-20), clamp(y, 20, M.height-20)
 end
-function M.stop(w) w.target_x, w.target_y = nil, nil end
+function M.drive(w, x, y)
+    if w.outcome then return end
+    local length = math.max(1, math.sqrt(x*x+y*y))
+    w.target_x, w.target_y = nil, nil
+    w.axis_x, w.axis_y = x/length, y/length
+end
+function M.stop(w)
+    w.target_x, w.target_y, w.axis_x, w.axis_y = nil, nil, nil, nil
+end
 function M.step(w, dt)
     if w.outcome then return end
     local p = w.player
     w.time = w.time+dt
     w.threat = clamp(w.time/150 + w.cargo*.045,0,1)
     w.shot = nil
-    if w.target_x then move(p,w.target_x,w.target_y,148,dt) end
+    if w.axis_x then
+        p.x = clamp(p.x + w.axis_x*148*dt, 20, M.width-20)
+        p.y = clamp(p.y + w.axis_y*148*dt, 20, M.height-20)
+    elseif w.target_x then
+        move(p,w.target_x,w.target_y,148,dt)
+    end
     for _,r in ipairs(w.resources) do
         if not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
             r.taken=true; w.cargo=w.cargo+1; w.value=w.value+r.value
