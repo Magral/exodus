@@ -1,0 +1,92 @@
+-- Pure model. Renderers read snapshots; no GUI or system APIs.
+local random = require "visual_core.random"
+local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255 }
+local function clamp(v, a, b) return math.max(a, math.min(v, b)) end
+local function dist2(a, b)
+    local x, y = a.x - b.x, a.y - b.y
+    return x*x + y*y
+end
+local function move(a, x, y, speed, dt)
+    local dx, dy = x-a.x, y-a.y
+    local d = math.sqrt(dx*dx+dy*dy)
+    if d > 0 then
+        local k = math.min(1, speed*dt/d)
+        a.x, a.y = a.x+dx*k, a.y+dy*k
+    end
+end
+function M.new(seed)
+    local rng = random.new(seed)
+    local w = { seed = seed, time = 0, cargo = 0, value = 0, threat = 0,
+        ship = { x=M.ship_x, y=M.ship_y },
+        player = { x=M.ship_x, y=M.ship_y, hp=100, shield=50, cooldown=0 },
+        resources = {}, enemies = {}, tiles = {}, extraction = 0, shot = nil }
+    local land, loot, foes = rng:fork("land"), rng:fork("loot"), rng:fork("fauna")
+    for y=1,7 do
+        for x=1,14 do
+            w.tiles[#w.tiles+1] = { x=(x-.5)*80, y=(y-.5)*M.height/7, shade=land:float(.0,1.0) }
+        end
+    end
+    -- Guaranteed accessible first resource, independent of seed.
+    w.resources[1] = {x=245, y=255, value=6, kind=1}
+    for i=2,12 do
+        w.resources[i] = {x=loot:integer(300,1060), y=loot:integer(40,470),
+            value=loot:integer(4,12), kind=loot:integer(1,3)}
+    end
+    for i=1,7 do
+        w.enemies[i] = {x=foes:integer(480,1060), y=foes:integer(40,470),
+            hp=36, speed=foes:integer(36,58), cooldown=0, active=false}
+    end
+    return w
+end
+function M.target(w, x, y)
+    if w.outcome then return end
+    w.target_x, w.target_y = clamp(x, 20, M.width-20), clamp(y, 20, M.height-20)
+end
+function M.stop(w) w.target_x, w.target_y = nil, nil end
+function M.step(w, dt)
+    if w.outcome then return end
+    local p = w.player
+    w.time = w.time+dt
+    w.threat = clamp(w.time/150 + w.cargo*.045,0,1)
+    w.shot = nil
+    if w.target_x then move(p,w.target_x,w.target_y,148,dt) end
+    for _,r in ipairs(w.resources) do
+        if not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
+            r.taken=true; w.cargo=w.cargo+1; w.value=w.value+r.value
+        end
+    end
+    p.cooldown = math.max(0,p.cooldown-dt)
+    local nearest, best = nil, 165^2
+    for _,e in ipairs(w.enemies) do
+        if e.hp > 0 then
+            local d=dist2(p,e)
+            if d <= 210^2 then e.active=true end
+            if e.active then
+                if d > 23^2 then move(e,p.x,p.y,e.speed*(1+w.threat*.55),dt) end
+                e.cooldown=math.max(0,e.cooldown-dt)
+                d=dist2(p,e)
+                if d <= 26^2 and e.cooldown <= 0 then
+                    local damage=8+6*w.threat
+                    local absorb=math.min(p.shield,damage)
+                    p.shield=p.shield-absorb; p.hp=math.max(0,p.hp-(damage-absorb))
+                    e.cooldown=.85
+                end
+            end
+            if d < best then nearest,best=e,d end
+        end
+    end
+    if nearest and p.cooldown <= 0 then
+        nearest.hp=math.max(0,nearest.hp-12)
+        w.shot={x=nearest.x,y=nearest.y}
+        p.cooldown=.46
+    end
+    if p.hp <= 0 then w.outcome="dead"; w.extraction=0; return end
+    if w.cargo > 0 and dist2(p,w.ship)<=44^2 then
+        w.extraction=w.extraction+dt
+        if w.extraction>=1.5 then w.outcome="extracted" end
+    else w.extraction=0 end
+end
+function M.reward(w)
+    return w.outcome=="extracted" and w.value or 0
+end
+return M

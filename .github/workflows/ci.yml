@@ -16,8 +16,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: |
-          find core persistence ui tests -type f \( -name '*.lua' -o -name '*.gui_script' \) -print0 | xargs -0 -r -n1 luac5.1 -p
-          lua5.1 tests/run.lua
+          find core persistence world ui tests -type f \( -name '*.lua' -o -name '*.gui_script' \) -print0 | xargs -0 -r -n1 luac5.1 -p
+          mkdir -p "$RUNNER_TEMP/visual_core"
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/Magral/Defold-Visual-Core/f5308bf901c9026c2ea3d50003b4878612c5d880/visual_core/random.lua' -o "$RUNNER_TEMP/visual_core/random.lua"
+          LUA_PATH="$RUNNER_TEMP/?.lua;;" lua5.1 tests/run.lua
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -27,6 +29,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - run: bash tools/prepare_font.sh
       - name: Bob 1.14.1
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/bob.jar" https://github.com/defold/defold/releases/download/1.14.1/bob.jar
@@ -43,3 +46,28 @@ jobs:
               assert libs and all(n.startswith("lib/arm64-v8a/") for n in libs), libs
           print("APK bytes:", apks[0].stat().st_size)
           PY
+
+  runtime:
+    name: Defold runtime (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglu1-mesa libopenal1 libvulkan1
+      - run: bash tools/prepare_font.sh
+      - run: curl -fsSL --retry 3 -o "$RUNNER_TEMP/bob.jar" https://github.com/defold/defold/releases/download/1.14.1/bob.jar
+      - name: Run real Defold and verify saved settlement
+        shell: bash
+        run: |
+          set -o pipefail
+          java -jar "$RUNNER_TEMP/bob.jar" --platform x86_64-linux --variant debug --archive --bundle-output "$RUNNER_TEMP/runtime" resolve build bundle
+          export DM_SAVE_HOME="$(mktemp -d)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          cd "$RUNNER_TEMP/runtime/EXODUS"
+          timeout 45s xvfb-run -a ./EXODUS.x86_64 --config=exodus.smoke=1 2>&1 | tee "$RUNNER_TEMP/runtime.log"
+          grep -F 'EXODUS SMOKE PASSED' "$RUNNER_TEMP/runtime.log"
+          ! grep -Eq 'ERROR:(SCRIPT|GUI)' "$RUNNER_TEMP/runtime.log"

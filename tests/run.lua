@@ -21,4 +21,24 @@ b.revision = 2
 assert(profile.select(a, b) == b)
 assert(profile.select(a, { schema = 0 }) == a)
 assert(not profile.valid({ schema = 1, seed = -1 }))
+local e=require "world.expedition"
+local p=assert(profile.migrate({schema=1,seed=12,credits=3,revision=9}))
+assert(p.schema==2 and p.expeditions==0 and p.credits==3)
+for seed=1,40 do
+    local a,b=e.new(seed),e.new(seed)
+    assert(a.resources[4].x==b.resources[4].x and a.enemies[3].hp==b.enemies[3].hp)
+    e.target(a,245,255)
+    for i=1,90 do e.step(a,1/30) end
+    assert(a.cargo>=1 and not a.outcome)
+    e.target(a,e.ship_x,e.ship_y)
+    for i=1,150 do e.step(a,1/30) end
+    assert(a.outcome=="extracted" and e.reward(a)>0)
+end
+local w=e.new(21)
+local enemy=w.enemies[1]
+enemy.x,enemy.y=w.player.x+80,w.player.y
+for i=1,60 do e.step(w,1/30) end
+assert(enemy.hp==0)
+w.player.hp=0; e.step(w,1/30)
+assert(w.outcome=="dead" and e.reward(w)==0)
 print("EXODUS: Lua regression OK")

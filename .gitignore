@@ -6,3 +6,5 @@
 *.aab
 *.keystore
 *.jks
+
+/assets/fonts/exodus_ui.ttf
