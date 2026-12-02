@@ -1,5 +1,6 @@
 -- Shared volume renderer; EXODUS owns the silhouettes and their material palettes.
 local volume=require "visual_core.volume_sprite"
+local shadow=require "visual_core.shadow"
 local M={size=96}
 local function ell(x,y,rx,ry,angle)
     return {x=x,y=y,rx=rx,ry=ry,angle=angle}
@@ -13,8 +14,25 @@ local function material(lo,hi,rim,blend,seed)
         light_x=-.60,light_y=-.72,light_z=.79}
 end
 function M.rasterize(kind)
+    if kind=="ground_shadow" then
+        return shadow.generate(M.size,M.size,{radius_x=.48,radius_y=.40,softness=.70,
+            opacity=.82,color={r=.004,g=.011,b=.012}})
+    end
     local shape,o
-    if kind=="ship" then
+    if kind=="cargo_mineral" or kind=="cargo_metal" or kind=="cargo_flora" then
+        if kind=="cargo_mineral" then
+            shape={arm(44,63,38,26,10),arm(49,62,54,30,9),arm(59,64,69,44,7),ell(48,64,29,9)}
+            o=material({.06,.23,.26},{.42,.82,.83},{.56,.90,.93},2,477)
+        elseif kind=="cargo_metal" then
+            shape={arm(29,55,64,36,13),arm(38,63,66,54,12),ell(56,58,14,9,-.35)}
+            o=material({.23,.15,.09},{.73,.54,.29},{.87,.70,.42},2,419)
+        else
+            shape={ell(44,53,13,23,-.52),ell(58,47,10,19,.58),ell(62,61,17,8,-.52),
+                arm(35,71,59,46,5)}
+            o=material({.12,.22,.11},{.52,.74,.28},{.69,.82,.39},2,413)
+        end
+        return volume.generate(M.size,M.size,shape,o)
+    elseif kind=="ship" then
         shape={ell(54,48,30,17,-.16),ell(65,49,22,12,-.16),
             ell(25,36,13,9,-.35),ell(22,61,15,9,-.18),
             arm(24,47,52,55,10),arm(35,68,46,74,5),arm(65,60,74,67,4)}
