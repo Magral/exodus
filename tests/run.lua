@@ -41,4 +41,22 @@ for i=1,60 do e.step(w,1/30) end
 assert(enemy.hp==0)
 w.player.hp=0; e.step(w,1/30)
 assert(w.outcome=="dead" and e.reward(w)==0)
+local stick=require "ui.joystick"
+local x,y,dx,dy=stick.sample(100,200,105,205)
+assert(x==0 and y==0 and dx==0 and dy==0)
+x,y,dx,dy=stick.sample(100,200,200,300)
+assert(math.abs(x*x+y*y-1)<1e-8)
+assert(math.abs(dx*dx+dy*dy-stick.radius^2)<1e-8)
+x,y=stick.sample(100,200,130,200)
+assert(x>0 and x<1 and y==0)
+local driven=e.new(21)
+e.drive(driven,x,y)
+e.step(driven,1/30)
+assert(driven.player.x>e.ship_x and driven.player.x<e.ship_x+148/30)
+local stopped=driven.player.x
+e.stop(driven); e.step(driven,1/30)
+assert(driven.player.x==stopped)
+e.drive(driven,-1,0)
+for i=1,30 do e.step(driven,1/30) end
+assert(driven.player.x==20)
 print("EXODUS: Lua regression OK")
