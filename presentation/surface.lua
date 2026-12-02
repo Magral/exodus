@@ -2,6 +2,7 @@
 local random = require "visual_core.random"
 local noise = require "visual_core.noise"
 local nature = require "visual_core.procedural_nature"
+local landmarks = require "presentation.landmarks"
 local M = { width = 560, height = 255 }
 local floor, min, max, abs, sin, sqrt = math.floor, math.min, math.max, math.abs, math.sin, math.sqrt
 local function unit(x) return max(0, min(1, x)) end
@@ -12,9 +13,10 @@ local function trail(x,seed)
     local u=max(0,x-125)
     return 127 + sin(u*.017)*min(15,u*.10) + sin(u*.009+seed%11)*min(11,u*.08)
 end
-local function field(seed,w,h)
+local function field(seed,w,h,checkpoint)
     local f={}
     for y=0,h do
+        if y%5==0 then checkpoint() end
         for x=0,w do
             f[y*(w+1)+x+1]=noise.fbm(x*.46,y*.46,seed,{octaves=3,persistence=.62})
         end
@@ -64,15 +66,21 @@ local function clear_ground(w,x,y,radius)
     for _,obj in ipairs(w.resources) do if near(obj,radius+24) then return false end end
     return true
 end
-function M.rasterize(w)
+function M.rasterize(w, checkpoint)
+    checkpoint=checkpoint or function() end
     local rng=random.new(w.seed):fork("exodus.art.eridan.surface.v1")
     local seed=rng:integer(1,2147483646)
-    local hills=field(seed,30,15)
-    local canopy=field(rng:integer(1,2147483646),18,10)
+    local hills=field(seed,30,15,checkpoint)
+    local canopy=field(rng:integer(1,2147483646),18,10,checkpoint)
     local pixels={}
+    local scene_rng=rng:fork("landmarks")
+    local arch_x,arch_y=landmarks.find_arch(function(x,y,r) return clear_ground(w,x,y,r) end,seed)
+    local basin_x,basin_y=518+scene_rng:integer(-9,12),235+scene_rng:integer(-5,3)
+    checkpoint()
     local trail_y={}
     for x=0,M.width-1 do trail_y[x]=trail(x,seed) end
     for y=0,M.height-1 do
+        if y%5==0 then checkpoint() end
         local fy=y*14/M.height
         for x=0,M.width-1 do
             local fx=x*29/M.width
@@ -84,48 +92,66 @@ function M.rasterize(w)
             local rut=abs(y-trail_y[x]+(relief-.5)*32)
             local path=unit((30-rut)*.057)
             local flood=unit((.38-relief)*9)*unit((rut-14)*.09)
-            local shade=grade*220+grain+(relief-.5)*53+unit((leaf-.46)*2)*12
+            local shaft=unit(1-abs(x*.64+y-232)/105)*unit((leaf-.31)*1.6)
+            local edge=unit((abs(y-125)-40)/110)
+            local shade=grade*220+grain+(relief-.5)*53+unit((leaf-.46)*2)*12-edge*8
             local glint=pebble>.988 and 12 or 0
             local vignette=1-(((x-285)/385)^2+((y-124)/240)^2)*.37
             local r=lerp(lerp(33,76,path),25,flood)
             local g=lerp(lerp(49,67,path),44,flood)
             local b=lerp(lerp(39,51,path),46,flood)
-            pixels[#pixels+1]=string.char(channel((r+shade+glint)*vignette),
-                channel((g+shade+glint)*vignette),channel((b+shade+glint)*vignette),255)
+            pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*35)*vignette),
+                channel((g+shade+glint+shaft*23)*vignette),channel((b+shade+glint+shaft*11)*vignette),255)
         end
     end
     -- Scatter small stones into the same opaque ground.
     for i=1,680 do
+        if i%170==1 then checkpoint() end
         local x,y=rng:integer(2,M.width-2),rng:integer(2,M.height-2)
         local spread=rng:integer(1,4)
         local lit=rng:float(.18,.48)
         shade_ellipse(pixels,x+1,y+1,spread+1,2.1,14,20,19,lit)
         shade_ellipse(pixels,x,y,spread,1.3,103,109,91,lit)
     end
+    local function paint(x,y,r,g,b,opacity)
+        if x>=0 and x<M.width and y>=0 and y<M.height then blend(pixels,y*M.width+x+1,r,g,b,opacity) end
+    end
+    local function ellipse(x,y,rx,ry,r,g,b,alpha)
+        shade_ellipse(pixels,x,y,rx,ry,r,g,b,alpha)
+    end
+    checkpoint()
+    landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng)
+    checkpoint()
+    if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng) end
     local samples={}
     for i=1,3 do
         local n=rng:integer(1,2147483646)
         for _,kind in ipairs({"tree","fern","mushroom"}) do
+            checkpoint()
             samples[kind..i]=nature.rasterize(kind,n,96,96,{palette="forest"})
         end
     end
     local props={}
-    for i=1,205 do
+    for i=1,372 do
         local x,y=rng:integer(5,M.width-5),rng:integer(2,M.height-2)
         local t=abs(y-trail_y[x])
         local selector=rng:float()
         local kind=selector<.16 and "tree" or selector<.91 and "fern" or "mushroom"
-        local size=kind=="tree" and rng:integer(29,55) or rng:integer(12,27)
-        if t>(kind=="tree" and 45 or 23) and clear_ground(w,x,y,size*.8) then
+        local size=kind=="tree" and rng:integer(24,62) or kind=="mushroom" and rng:integer(17,44) or rng:integer(10,31)
+        local at_ruin=arch_x and abs(x-arch_x)<57 and y>arch_y-68 and y<arch_y+13
+        local in_water=((x-basin_x)/93)^2+((y-basin_y+7)/34)^2<1
+        if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and clear_ground(w,x,y,size*.8) then
             props[#props+1]={x=x,y=y,kind=kind,size=size,sample=rng:integer(1,3),
-                tint=rng:float(.33,.61),mirror=i%2==0}
+                tint=rng:float(.30,.66),mirror=i%2==0}
         end
     end
     table.sort(props,function(a,b) return a.y<b.y or (a.y==b.y and a.x<b.x) end)
-    for _,p in ipairs(props) do
+    for i,p in ipairs(props) do
+        if i%55==1 then checkpoint() end
         shade_ellipse(pixels,p.x+p.size*.16,p.y+2,p.size*.44,p.size*.13,7,15,12,.72)
     end
-    for _,p in ipairs(props) do
+    for i,p in ipairs(props) do
+        if i%18==1 then checkpoint() end
         stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror)
     end
     return table.concat(pixels)
