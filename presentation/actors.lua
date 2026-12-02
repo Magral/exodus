@@ -15,9 +15,10 @@ end
 function M.rasterize(kind)
     local shape,o
     if kind=="ship" then
-        local prow=ell(48,38,19,32)
-        shape={prow,ell(24,56,10,26,-.21),ell(72,56,10,26,.21),arm(23,54,73,54,9),ell(48,59,19,24)}
-        o=material({.12,.20,.23},{.52,.62,.65},{.39,.79,.78},3,118)
+        shape={ell(54,48,30,17,-.16),ell(65,49,22,12,-.16),
+            ell(25,36,13,9,-.35),ell(22,61,15,9,-.18),
+            arm(24,47,52,55,10),arm(35,68,46,74,5),arm(65,60,74,67,4)}
+        o=material({.13,.19,.23},{.53,.61,.66},{.39,.78,.76},3,118)
     elseif kind=="suit" then
         shape={ell(48,31,14,15),ell(48,54,17,22),arm(31,48,27,64,7),arm(65,49,69,61,7),
             arm(40,67,39,83,7),arm(55,67,56,81,7)}
@@ -41,9 +42,14 @@ function M.rasterize(kind)
             local r,g,b,a=pixels:byte(i,i+3)
             if a>0 then
                 if kind=="ship" then
-                    if ((x-48)/9)^2+((y-28)/15)^2<1 then r,g,b=math.floor(r*.42),math.floor(g*.78),math.floor(b*.84) end
-                    if y>62 and y<74 and (math.abs(x-24)<3 or math.abs(x-72)<3) then r,g,b=83,214,220 end
-                    if y>=45 and y<48 and math.abs(x-48)<18 then r,g,b=109,127,124 end
+                    if ((x-65)/15)^2+((y-43+(x-65)*.17)/5.5)^2<1 then
+                        r,g,b=math.floor(r*.35),math.floor(g*.65),math.floor(b*.78)
+                    end
+                    if x>=12 and x<21 and (math.abs(y-36)<2 or math.abs(y-61)<2) then r,g,b=82,197,196 end
+                    if x>29 and x<72 and math.abs(y-55+(x-48)*.17)<1.05 then
+                        r,g,b=math.floor(r*.72),math.floor(g*.79),math.floor(b*.81)
+                    end
+                    if (x-78)^2+(y-51)^2<3.3 then r,g,b=199,207,167 end
                 elseif kind=="suit" then
                     if ((x-48)/10)^2+((y-28)/7)^2<1 then r,g,b=54+x%4*3,128+math.floor(x/4),177 end
                     if math.abs(x-48)<3 and y>44 and y<57 then r,g,b=88,195,198 end

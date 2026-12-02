@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/android-touch.yml'
       - 'tests/android_touch.*'
+      - 'presentation/**'
   workflow_dispatch:
 
 permissions:
