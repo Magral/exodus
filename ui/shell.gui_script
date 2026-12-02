@@ -5,6 +5,9 @@ local storage = require "persistence.storage"
 local expedition = require "world.expedition"
 local random = require "visual_core.random"
 local joystick = require "ui.joystick"
+local dynamic = require "visual_core.dynamic_texture"
+local surface = require "presentation.surface"
+local actors = require "presentation.actors"
 local TOUCH, POINTER, TOUCH_SOURCE = hash("touch"), hash("pointer"), hash("touch")
 local ox,oy=80,100
 local function v(x,y) return vmath.vector3(x,y,0) end
@@ -160,7 +163,10 @@ end
 local function refresh(self)
     local w=self.world
     position(self.player,w.player)
-    for i,r in ipairs(w.resources) do gui.set_enabled(self.resources[i],not r.taken) end
+    for i,r in ipairs(w.resources) do
+        local nodes=self.resources[i]
+        gui.set_enabled(nodes[1],not r.taken); gui.set_enabled(nodes[2],not r.taken)
+    end
     for i,e in ipairs(w.enemies) do position(self.enemies[i],e); gui.set_enabled(self.enemies[i],e.hp>0) end
     local hud=self.hud
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
@@ -180,25 +186,50 @@ local function refresh(self)
     gui.set_enabled(self.shot,w.shot~=nil)
     if w.shot then position(self.shot,w.shot) end
 end
+local function artwork(self,texture,x,y,w,h,tint)
+    local node=rect(self,x,y,w,h,tint or color(1,1,1))
+    gui.set_texture(node,texture)
+    return node
+end
+
+local function prepare_art(self)
+    if not self.art then
+        self.art=dynamic.new("eridan_surface",surface.width,surface.height,{flip_vertically=false})
+        for _,id in ipairs({"ship","suit","fauna"}) do
+            local tex=dynamic.new(id,actors.size,actors.size,{flip_vertically=false})
+            assert(dynamic.upload(tex,actors.rasterize(id),1), "could not upload " .. id)
+        end
+    end
+    if not self.art.ready or self.art.revision~=self.world.seed then
+        assert(dynamic.upload(self.art,surface.rasterize(self.world),self.world.seed), "could not upload Eridan surface")
+    end
+end
+
 draw_world=function(self)
     frame(self)
     self.resources={}; self.enemies={}
-    for _,t in ipairs(self.world.tiles) do
-        rect(self,ox+t.x,oy+t.y,80,expedition.height/7+1,color(.09+t.shade*.06,.15+t.shade*.09,.11+t.shade*.045))
-    end
+    prepare_art(self)
+    -- Terrain and static vegetation use one draw node, independent of the actor layer.
+    artwork(self,"eridan_surface",ox+expedition.width/2,oy+expedition.height/2,expedition.width,expedition.height)
     local s=self.world.ship
-    rect(self,ox+s.x,oy+s.y,90,90,color(.17,.33,.31))
-    rect(self,ox+s.x,oy+s.y+8,60,37,color(.32,.43,.48))
-    text(self,ox+s.x,oy+s.y+57,"Корабль",.7)
+    local radius=disc(self,88,color(.16,.42,.42,.27))
+    gui.set_position(radius,v(ox+s.x,oy+s.y))
+    local cast=disc(self,57,color(.025,.055,.05,.6))
+    gui.set_position(cast,v(ox+s.x+14,oy+s.y-6))
+    gui.set_scale(cast,vmath.vector3(1.45,.52,1))
+    artwork(self,"ship",ox+s.x,oy+s.y+8,112,101)
+    text(self,ox+s.x,oy+s.y+62,"Корабль",.65)
     for i,r in ipairs(self.world.resources) do
-        local c=r.kind==1 and color(.37,.84,.83) or r.kind==2 and color(.8,.65,.29) or color(.48,.75,.32)
-        local n=rect(self,ox+r.x,oy+r.y,16,16,c)
-        gui.set_rotation(n,vmath.vector3(0,0,45)); self.resources[i]=n
+        local c=r.kind==1 and color(.37,.84,.83) or r.kind==2 and color(.80,.65,.29) or color(.48,.75,.32)
+        local halo=disc(self,27,vmath.vector4(c.x,c.y,c.z,.27))
+        gui.set_position(halo,v(ox+r.x,oy+r.y))
+        local n=rect(self,ox+r.x,oy+r.y,9,13,c)
+        gui.set_rotation(n,vmath.vector3(0,0,23+i%4*18)); self.resources[i]={n,halo}
     end
     for i,e in ipairs(self.world.enemies) do
-        self.enemies[i]=rect(self,ox+e.x,oy+e.y,25,19,color(.68,.27,.15))
+        self.enemies[i]=artwork(self,"fauna",ox+e.x,oy+e.y,37+i%3*3,33+i%3*3)
     end
-    self.player=rect(self,0,0,22,29,color(.84,.9,.91))
+    self.player=artwork(self,"suit",0,0,40,44)
     self.shot=rect(self,0,0,32,32,color(.99,.75,.28,.8))
     create_hud(self)
     text(self,555,51,"Нажмите и ведите палец · вернитесь к кораблю с грузом",.67,MUTED)
