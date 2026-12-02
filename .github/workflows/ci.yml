@@ -1,0 +1,45 @@
+name: EXODUS CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: exodus-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lua:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - run: |
+          find core persistence ui tests -type f \( -name '*.lua' -o -name '*.gui_script' \) -print0 | xargs -0 -r -n1 luac5.1 -p
+          lua5.1 tests/run.lua
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Bob 1.14.1
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bob.jar" https://github.com/defold/defold/releases/download/1.14.1/bob.jar
+          java -jar "$RUNNER_TEMP/bob.jar" --version | grep 'version: 1\.14\.1 '
+      - name: Android ARM64 build (not published)
+        run: |
+          java -jar "$RUNNER_TEMP/bob.jar" --platform arm64-android --architectures arm64-android --variant debug --archive --bundle-format apk --bundle-output "$RUNNER_TEMP/exodus" resolve build bundle
+          python3 - <<'PY'
+          import pathlib, zipfile, os
+          apks = list(pathlib.Path(os.environ["RUNNER_TEMP"], "exodus").rglob("*.apk"))
+          assert len(apks) == 1, apks
+          with zipfile.ZipFile(apks[0]) as apk:
+              libs = [n for n in apk.namelist() if n.startswith("lib/") and n.endswith(".so")]
+              assert libs and all(n.startswith("lib/arm64-v8a/") for n in libs), libs
+          print("APK bytes:", apks[0].stat().st_size)
+          PY
