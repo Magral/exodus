@@ -1,0 +1,5 @@
+[android]
+package = org.magral.exodus.smoke
+
+[exodus]
+touch_probe = 1
