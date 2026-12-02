@@ -1,3 +1,4 @@
 script: "/ui/shell.gui_script"
 max_nodes: 256
+max_dynamic_textures: 4
 fonts { name: "ui" font: "/assets/fonts/exodus_ui.font" }
