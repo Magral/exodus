@@ -40,7 +40,7 @@ local function shade_ellipse(p,cx,cy,rx,ry,r,g,b,alpha)
         end
     end
 end
-local function stamp(p,sprite,sw,sh,cx,base,size,tint,mirror)
+local function stamp(p,sprite,sw,sh,cx,base,size,tint,mirror,depth,light)
     local x0,y0=floor(cx-size*.5),floor(base-size*.81)
     for dy=0,size-1 do
         local y=y0+dy
@@ -52,7 +52,14 @@ local function stamp(p,sprite,sw,sh,cx,base,size,tint,mirror)
                     local sx=floor(dx*sw/size)
                     local i=(offset+(mirror and sw-1-sx or sx))*4+1
                     local r,g,b,a=sprite:byte(i,i+3)
-                    if a>0 then blend(p,y*M.width+x+1,r*tint,g*tint,b*tint,a/255) end
+                    if a>0 then
+                        -- Cool distance haze and warmer lit crowns keep the trail readable.
+                        local crown=unit((.76-dy/size)*1.6)*light
+                        local haze=(1-depth)*.24
+                        blend(p,y*M.width+x+1,lerp(r*tint+crown*25,48,haze),
+                            lerp(g*tint+crown*20,68,haze),
+                            lerp(b*tint+crown*9,67,haze),a/255)
+                    end
                 end
             end
         end
@@ -94,14 +101,18 @@ function M.rasterize(w, checkpoint)
             local flood=unit((.38-relief)*9)*unit((rut-14)*.09)
             local shaft=unit(1-abs(x*.64+y-232)/105)*unit((leaf-.31)*1.6)
             local edge=unit((abs(y-125)-40)/110)
+            local distance=1-fy/14
+            local haze=distance*distance*(1-path*.54)
+            local clearing=unit(1-abs(x*.57+y-240)/92)*(.45+.55*path)
             local shade=grade*220+grain+(relief-.5)*53+unit((leaf-.46)*2)*12-edge*8
             local glint=pebble>.988 and 12 or 0
             local vignette=1-(((x-285)/385)^2+((y-124)/240)^2)*.37
             local r=lerp(lerp(33,76,path),25,flood)
             local g=lerp(lerp(49,67,path),44,flood)
             local b=lerp(lerp(39,51,path),46,flood)
-            pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*35)*vignette),
-                channel((g+shade+glint+shaft*23)*vignette),channel((b+shade+glint+shaft*11)*vignette),255)
+            pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*35+clearing*10+haze*3)*vignette),
+                channel((g+shade+glint+shaft*23+clearing*8+haze*8)*vignette),
+                channel((b+shade+glint+shaft*11+clearing*4+haze*13)*vignette),255)
         end
     end
     -- Scatter small stones into the same opaque ground.
@@ -138,21 +149,30 @@ function M.rasterize(w, checkpoint)
         local selector=rng:float()
         local kind=selector<.16 and "tree" or selector<.91 and "fern" or "mushroom"
         local size=kind=="tree" and rng:integer(24,62) or kind=="mushroom" and rng:integer(17,44) or rng:integer(10,31)
+        local depth=unit((y-10)/(M.height-20))
+        size=max(8,floor(size*(.62+depth*.69)+.5))
         local at_ruin=arch_x and abs(x-arch_x)<57 and y>arch_y-68 and y<arch_y+13
         local in_water=((x-basin_x)/93)^2+((y-basin_y+7)/34)^2<1
         if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and clear_ground(w,x,y,size*.8) then
             props[#props+1]={x=x,y=y,kind=kind,size=size,sample=rng:integer(1,3),
-                tint=rng:float(.30,.66),mirror=i%2==0}
+                tint=rng:float(.34,.72),mirror=i%2==0,depth=depth,
+                light=unit(1-abs(x*.57+y-240)/108)}
         end
     end
     table.sort(props,function(a,b) return a.y<b.y or (a.y==b.y and a.x<b.x) end)
     for i,p in ipairs(props) do
         if i%55==1 then checkpoint() end
-        shade_ellipse(pixels,p.x+p.size*.16,p.y+2,p.size*.44,p.size*.13,7,15,12,.72)
+        shade_ellipse(pixels,p.x+p.size*.10,p.y+1,p.size*.25,p.size*.10,7,14,12,.81)
+        if p.kind=="tree" then
+            for j=1,3 do
+                shade_ellipse(pixels,p.x+p.size*(.14+j*.13),p.y+p.size*(.03+j*.025),
+                    p.size*(.28-j*.04),p.size*(.12-j*.014),8,16,21,.29-j*.04)
+            end
+        end
     end
     for i,p in ipairs(props) do
         if i%18==1 then checkpoint() end
-        stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror)
+        stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror,p.depth,p.light)
     end
     return table.concat(pixels)
 end
