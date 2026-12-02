@@ -192,23 +192,25 @@ local function artwork(self,texture,x,y,w,h,tint)
     return node
 end
 
-local function prepare_art(self)
-    if not self.art then
-        self.art=dynamic.new("eridan_surface",surface.width,surface.height,{flip_vertically=false})
-        for _,id in ipairs({"ship","suit","fauna"}) do
+local actor_ids={"ship","suit","fauna"}
+local function prepare_art(self,payload)
+    self.art_actors=self.art_actors or {}
+    for _,id in ipairs(actor_ids) do
+        if not self.art_actors[id] then
             local tex=dynamic.new(id,actors.size,actors.size,{flip_vertically=false})
-            assert(dynamic.upload(tex,actors.rasterize(id),1), "could not upload " .. id)
+            assert(dynamic.upload(tex,payload[id],1), "could not upload " .. id)
+            self.art_actors[id]=tex
         end
     end
-    if not self.art.ready or self.art.revision~=self.world.seed then
-        assert(dynamic.upload(self.art,surface.rasterize(self.world),self.world.seed), "could not upload Eridan surface")
+    self.art=self.art or dynamic.new("eridan_surface",surface.width,surface.height,{flip_vertically=false})
+    if payload.surface then
+        assert(dynamic.upload(self.art,payload.surface,self.world.seed), "could not upload Eridan surface")
     end
 end
 
 draw_world=function(self)
     frame(self)
     self.resources={}; self.enemies={}
-    prepare_art(self)
     -- Terrain and static vegetation use one draw node, independent of the actor layer.
     artwork(self,"eridan_surface",ox+expedition.width/2,oy+expedition.height/2,expedition.width,expedition.height)
     local s=self.world.ship
@@ -248,8 +250,47 @@ landing=function(self)
     self.profile=candidate
     assert(state.transition(self.state,"LOADING"))
     self.world=expedition.new(random.hash(candidate.seed,"expedition:"..candidate.expeditions))
+    frame(self,"ПОДГОТОВКА ВЫСАДКИ")
+    text(self,640,402,"ЭРИДАН IV",1.20,WHITE)
+    text(self,640,350,"Сканируем рельеф сектора…",.78,MUTED)
+    self.scan_slice=0
+    self.scan_progress=rect(self,460,306,360,5,color(.29,.68,.69))
+    gui.set_pivot(self.scan_progress,gui.PIVOT_W)
+    gui.set_size(self.scan_progress,v(8,5))
+    self.scan=coroutine.create(function()
+        local result={}
+        for _,id in ipairs(actor_ids) do
+            if not self.art_actors or not self.art_actors[id] then
+                coroutine.yield()
+                result[id]=actors.rasterize(id)
+            end
+        end
+        if not self.art or not self.art.ready or self.art.revision~=self.world.seed then
+            result.surface=surface.rasterize(self.world,coroutine.yield)
+        end
+        return result
+    end)
+    return true
+end
+local function load_sector(self)
+    local ok,payload=coroutine.resume(self.scan)
+    if ok and coroutine.status(self.scan)~="dead" then
+        self.scan_slice=self.scan_slice+1
+        gui.set_size(self.scan_progress,v(math.min(348,8+self.scan_slice*4.4),5))
+        return
+    end
+    self.scan,self.scan_progress=nil,nil
+    if ok then ok,payload=pcall(prepare_art,self,payload) end
+    if not ok then
+        print("EXODUS: surface preparation failed: "..tostring(payload))
+        assert(state.transition(self.state,"SHIP"))
+        self.world=nil
+        ship(self)
+        text(self,640,152,"Не удалось подготовить сектор. Попробуйте ещё раз.",.72,MUTED)
+        return
+    end
     assert(state.transition(self.state,"EXPEDITION"))
-    draw_world(self); return true
+    draw_world(self)
 end
 settle=function(self)
     local w=self.world
@@ -273,6 +314,7 @@ settle=function(self)
     self.confirm=confirm
 end
 local function step_frame(self,dt)
+    if self.state.current=="LOADING" then load_sector(self); return end
     if self.state.current~="EXPEDITION" or self.state.paused then return end
     clock.advance(self.clock,dt,function(fixed) expedition.step(self.world,fixed) end)
     refresh(self)
@@ -281,7 +323,12 @@ end
 local function smoke(self)
     local initial=self.profile.credits
     assert(state.transition(self.state,"STAR_MAP")); map(self)
-    assert(landing(self))
+    assert(landing(self) and self.state.current=="LOADING")
+    for _=1,128 do
+        if self.state.current~="LOADING" then break end
+        step_frame(self,1/60)
+    end
+    assert(self.state.current=="EXPEDITION" and self.art.revision==self.world.seed)
     draw_pause(self)
     local before=self.world.time
     step_frame(self,1/30)
