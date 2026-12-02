@@ -26,9 +26,17 @@ local function text(self,x,y,s,scale,c)
     gui.set_scale(n,vmath.vector3(scale or 1,scale or 1,1))
     gui.set_color(n,c or color(.87,.93,.97)); self.nodes[#self.nodes+1]=n; return n
 end
+-- Only enabled by the isolated emulator package. No input or simulation is bypassed.
+local function probe(self,format,...)
+    if self.touch_probe then print("EXODUS TOUCH "..string.format(format,...)) end
+end
 local function release(self)
+    local touch=self.pointer==TOUCH
     self.pointer, self.touch_id, self.stick_origin = nil, nil, nil
-    if self.world then expedition.stop(self.world) end
+    if self.world then
+        expedition.stop(self.world)
+        if touch then probe(self,"STOP x=%.1f y=%.1f cargo=%d",self.world.player.x,self.world.player.y,self.world.cargo) end
+    end
     if self.stick_base then
         gui.set_enabled(self.stick_base,false)
         gui.set_enabled(self.stick_thumb,false)
@@ -59,6 +67,7 @@ ship=function(self)
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
 end
 map=function(self)
+    probe(self,"MAP")
     frame(self,"КАРТА СИСТЕМЫ")
     rect(self,640,420,520,180,color(.06,.12,.17))
     text(self,640,460,"Эридан IV",1.45)
@@ -124,6 +133,7 @@ end
 local function draw_pause(self)
     release(self)
     state.pause(self.state,true)
+    probe(self,"PAUSE x=%.1f",self.world.player.x)
     local first_overlay, world_buttons=#self.nodes+1,self.buttons
     self.buttons={}
     rect(self,640,360,1280,720,color(.01,.02,.03,.78))
@@ -137,6 +147,7 @@ local function draw_pause(self)
         end
         self.buttons=world_buttons
         state.pause(self.state,false)
+        probe(self,"RESUME x=%.1f",self.world.player.x)
     end)
 end
 
@@ -291,6 +302,7 @@ local function load_sector(self)
     end
     assert(state.transition(self.state,"EXPEDITION"))
     draw_world(self)
+    probe(self,"LANDED seed=%d",self.world.seed)
 end
 settle=function(self)
     local w=self.world
@@ -298,6 +310,7 @@ settle=function(self)
     assert(state.transition(self.state,"SETTLEMENT"))
     frame(self,w.outcome=="extracted" and "ЭВАКУАЦИЯ УСПЕШНА" or "ЭКСПЕДИЦИЯ ПРОВАЛЕНА")
     local reward=expedition.reward(w)
+    probe(self,"SETTLEMENT outcome=%s reward=%d",w.outcome,reward)
     text(self,640,440,"Найдено ресурсов: "..w.cargo,1.1)
     text(self,640,390,"Кредиты за доставку: "..reward,1.1)
     self.notice=text(self,640,320,"",.8)
@@ -308,6 +321,7 @@ settle=function(self)
             gui.set_text(self.notice,"Ошибка сохранения. Повторите попытку."); return false
         end
         self.profile=candidate
+        probe(self,"SAVED credits=%d expeditions=%d",candidate.credits,candidate.expeditions)
         assert(state.transition(self.state,"SHIP")); self.world=nil; ship(self); return true
     end
     button(self,640,220,330,"На корабль",confirm)
@@ -354,7 +368,8 @@ function init(self)
     msg.post(".","acquire_input_focus")
     gui.set_safe_area_mode(gui.SAFE_AREA_BOTH)
     self.nodes={}; self.buttons={}; self.state=state.new(); self.clock=clock.new()
-    self.profile=storage.load() or profile.new(math.floor(os.time())%2147483646)
+    self.touch_probe=sys.get_config_int("exodus.touch_probe",0)==1
+    self.profile=storage.load() or profile.new(self.touch_probe and 4322 or math.floor(os.time())%2147483646)
     assert(state.transition(self.state,"SHIP")); ship(self)
     window.set_listener(function(instance,event)
         if event==window.WINDOW_EVENT_FOCUS_LOST or event==window.WINDOW_EVENT_RESIZED then
@@ -363,6 +378,7 @@ function init(self)
     end)
     self.smoke=sys.get_config_int("exodus.smoke",0)==1
     print("EXODUS: bootstrap ready; state="..self.state.current)
+    probe(self,"READY credits=%d expeditions=%d",self.profile.credits,self.profile.expeditions)
 end
 function update(self,dt)
     if self.smoke then self.smoke=false; smoke(self); return end
@@ -385,6 +401,7 @@ local function press(self,source,a)
     local pos=gui.screen_to_local(self.stick_base,v(a.screen_x,a.screen_y))
     if pos.x<ox or pos.x>ox+expedition.width or pos.y<oy or pos.y>oy+expedition.height then return end
     self.pointer,self.touch_id,self.stick_origin=source,a.id,pos
+    if source==TOUCH then probe(self,"BEGIN x=%.1f y=%.1f",pos.x,pos.y) end
     gui.set_position(self.stick_base,pos)
     gui.set_position(self.stick_thumb,pos)
     gui.set_enabled(self.stick_base,true)
