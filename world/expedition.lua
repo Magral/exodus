@@ -2,6 +2,10 @@
 local random = require "visual_core.random"
 local navigation = require "world.sector_navigation"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5 }
+local FOREST_FAUNA = {
+    stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
+    sentinel = { hp=48, speed=.76, reach=38, charge=.63, aggro=122, leash=180, damage=12 }
+}
 local function clamp(v, a, b) return math.max(a, math.min(v, b)) end
 local function dist2(a, b)
     local x, y = a.x - b.x, a.y - b.y
@@ -44,6 +48,13 @@ function M.new(seed,planet)
     for i=1,7 do
         w.enemies[i] = {x=foes:integer(480,1060), y=foes:integer(40,470),
             hp=36, speed=foes:integer(36,58), cooldown=0, active=false}
+        if not planet or planet.biome=="forest" then
+            local enemy=w.enemies[i]
+            enemy.family=i%3==2 and "sentinel" or "stalker"
+            local kind=FOREST_FAUNA[enemy.family]
+            enemy.home={x=enemy.x,y=enemy.y}
+            enemy.hp,enemy.reach,enemy.windup_total=kind.hp,kind.reach,kind.charge
+        end
     end
     if planet and planet.biome=="frozen" and not planet.starter then
         w.ice_shelves=navigation.ice(seed,M.width,M.height)
@@ -86,6 +97,36 @@ local function collect(w,r)
     w.value=w.value+r.value
 end
 M.beacon_scan_seconds=1.15
+local function hurt(player,damage)
+    local absorb=math.min(player.shield,damage)
+    player.shield=player.shield-absorb
+    player.hp=math.max(0,player.hp-(damage-absorb))
+end
+local function forest_enemy(e,p,threat,dt,d)
+    local kind=FOREST_FAUNA[e.family]
+    if e.windup then
+        e.windup=e.windup-dt
+        if e.windup<=0 then
+            e.windup=nil
+            e.cooldown=.85
+            if d<=kind.reach^2 then hurt(p,kind.damage+6*threat) end
+        end
+        return d
+    end
+    e.cooldown=math.max(0,e.cooldown-dt)
+    local player_home=dist2(p,e.home)
+    if e.active and player_home>kind.leash^2 then e.active=false end
+    if not e.active and d<=kind.aggro^2 and player_home<=kind.leash^2 then e.active=true end
+    if not e.active then
+        move(e,e.home.x,e.home.y,e.speed*.72,dt)
+    elseif d<=kind.reach^2 then
+        if e.cooldown<=0 then e.windup=kind.charge end
+    else
+        move(e,p.x,p.y,e.speed*kind.speed*(1+threat*.55),dt)
+    end
+    return dist2(p,e)
+end
+
 function M.step(w, dt)
     if w.outcome then return end
     local p = w.player
@@ -121,16 +162,18 @@ function M.step(w, dt)
     for _,e in ipairs(w.enemies) do
         if e.hp > 0 then
             local d=dist2(p,e)
-            if d <= 210^2 then e.active=true end
-            if e.active then
-                if d > 23^2 then move(e,p.x,p.y,e.speed*(1+w.threat*.55),dt,w.ice_shelves) end
-                e.cooldown=math.max(0,e.cooldown-dt)
-                d=dist2(p,e)
-                if d <= 26^2 and e.cooldown <= 0 then
-                    local damage=8+6*w.threat
-                    local absorb=math.min(p.shield,damage)
-                    p.shield=p.shield-absorb; p.hp=math.max(0,p.hp-(damage-absorb))
-                    e.cooldown=.85
+            if e.family then
+                d=forest_enemy(e,p,w.threat,dt,d)
+            else
+                if d <= 210^2 then e.active=true end
+                if e.active then
+                    if d > 23^2 then move(e,p.x,p.y,e.speed*(1+w.threat*.55),dt,w.ice_shelves) end
+                    e.cooldown=math.max(0,e.cooldown-dt)
+                    d=dist2(p,e)
+                    if d <= 26^2 and e.cooldown <= 0 then
+                        hurt(p,8+6*w.threat)
+                        e.cooldown=.85
+                    end
                 end
             end
             if d < best then nearest,best=e,d end

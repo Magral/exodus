@@ -41,6 +41,25 @@ for i=1,60 do e.step(w,1/30) end
 assert(enemy.hp==0)
 w.player.hp=0; e.step(w,1/30)
 assert(w.outcome=="dead" and e.reward(w)==0)
+local function encounter(seed)
+    local world=e.new(seed)
+    local guard=world.enemies[2]
+    world.enemies={guard}
+    world.player.x,world.player.y=guard.x-20,guard.y
+    world.player.cooldown=2
+    return world,guard
+end
+local guarded,guard=encounter(21)
+assert(guard.family=="sentinel")
+e.step(guarded,1/30)
+assert(guard.windup and guarded.player.shield==e.max_shield)
+for _=1,20 do e.step(guarded,1/30) end
+assert(guarded.player.shield<e.max_shield)
+local dodged,other=encounter(21)
+e.step(dodged,1/30)
+e.drive(dodged,-1,0)
+for _=1,52 do e.step(dodged,1/30) end
+assert(dodged.player.shield==e.max_shield and not other.active)
 local stick=require "ui.joystick"
 local x,y,dx,dy=stick.sample(100,200,105,205)
 assert(x==0 and y==0 and dx==0 and dy==0)
