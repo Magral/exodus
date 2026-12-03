@@ -186,6 +186,7 @@ local MUTED=color(.55,.70,.78)
 local GREEN=color(.44,.80,.62)
 local AMBER=color(.97,.71,.35)
 local MAP_X,MAP_Y,MAP_DIAMETER=1155,661,76
+local MAP_RANGE=(MAP_DIAMETER-12)*.7071
 
 local function label(self,x,y,value,scale,tint,pivot)
     local n=text(self,x,y,value,scale,tint)
@@ -223,9 +224,8 @@ end
 
 local function map_position(node,entity)
     -- Keep the four corners of the rectangular sector inside the radar rim.
-    local range=(MAP_DIAMETER-12)*.7071
-    local x=MAP_X+(entity.x/expedition.width-.5)*range
-    local y=MAP_Y+(entity.y/expedition.height-.5)*range
+    local x=MAP_X+(entity.x/expedition.width-.5)*MAP_RANGE
+    local y=MAP_Y+(entity.y/expedition.height-.5)*MAP_RANGE
     gui.set_position(node,v(x,y))
 end
 
@@ -277,10 +277,31 @@ local function create_hud(self)
     gui.set_inner_radius(inner,20)
     rect(self,MAP_X,MAP_Y,MAP_DIAMETER-12,1,color(.27,.44,.49,.42))
     rect(self,MAP_X,MAP_Y,1,MAP_DIAMETER-12,color(.27,.44,.49,.42))
+    local ice_marks, ice_remaining
+    if self.world.ice_shelves then
+        for _,shelf in ipairs(self.world.ice_shelves) do
+            local mark=disc(self,6,color(.30,.55,.72,.90))
+            gui.set_size(mark,v(math.max(3,2*shelf.r/expedition.width*MAP_RANGE),
+                                math.max(4,2*shelf.r/expedition.height*MAP_RANGE)))
+            map_position(mark,shelf)
+        end
+        ice_marks={}
+        for _,resource in ipairs(self.world.resources) do
+            if resource.vein then
+                local mark=rect(self,0,0,5,5,color(.59,.96,1))
+                gui.set_rotation(mark,vmath.vector3(0,0,45))
+                map_position(mark,resource)
+                ice_marks[#ice_marks+1]={node=mark,resource=resource,visible=true}
+            end
+        end
+        ice_remaining=#ice_marks
+        probe(self,"ICE RADAR veins=%d hazards=%d",ice_remaining,#self.world.ice_shelves)
+    end
     local station=rect(self,0,0,7,7,GREEN)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
-    self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player}
+    self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
+        ice_marks=ice_marks,ice_remaining=ice_remaining}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
     rect(self,1108,98,156,1,color(.25,.45,.47,.70))
@@ -355,6 +376,16 @@ local function refresh(self,dt)
         gui.set_enabled(nodes.shadow,e.hp>0)
     end
     local hud=self.hud
+    if hud.ice_marks then
+        for _,mark in ipairs(hud.ice_marks) do
+            if mark.visible and mark.resource.taken then
+                gui.set_enabled(mark.node,false)
+                mark.visible=false
+                hud.ice_remaining=hud.ice_remaining-1
+                probe(self,"ICE RADAR remaining=%d",hud.ice_remaining)
+            end
+        end
+    end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
     update_meter(hud.shield,w.player.shield,expedition.max_shield)
     readout(hud.cargo,string.format("Груз  %d/%d",w.cargo,expedition.capacity))
@@ -366,7 +397,7 @@ local function refresh(self,dt)
     elseif w.cargo>0 then
         readout(hud.extraction,"К кораблю")
     else
-        readout(hud.extraction,"Соберите груз")
+        readout(hud.extraction,hud.ice_marks and "Соберите кристаллы" or "Соберите груз")
     end
     map_position(hud.player,w.player)
     gui.set_enabled(self.shot,w.shot~=nil)
@@ -444,7 +475,7 @@ draw_world=function(self)
     end
     gui.set_scale(self.view_root,vmath.vector3(viewport.zoom,viewport.zoom,1))
     create_hud(self)
-    local hint=self.world.ice_shelves and "Ведите палец · обходите ледяные провалы" or "Удерживайте и ведите палец"
+    local hint=self.world.ice_shelves and "На радаре: ромбы — жилы · пятна — провалы" or "Удерживайте и ведите палец"
     text(self,555,80,hint,.57,MUTED)
     self.stick_base=disc(self,joystick.radius*2,color(.065,.13,.17,.72))
     self.stick_thumb=disc(self,35,color(.51,.76,.76,.8))
