@@ -250,6 +250,7 @@ wait_log "LANDED seed=" 2 40
 grep -Eq 'EXODUS TOUCH LANDED seed=[0-9]+ planet=1:2 biome=frozen' "$log" ||
     report_error "Second landing was not on the frozen Eridan II"
 wait_log "ICE RADAR veins=3 hazards=10"
+wait_log "ICE WEATHER banks=12"
 sleep 1
 adb exec-out screencap -p > "$reports/$phase-ice-expedition.png"
 # Exercise the guaranteed route after the terrain changed, not just its start screen.

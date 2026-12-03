@@ -82,6 +82,15 @@ end
 assert(genesis.expedition_seed(4322,a[1].planets[4],1)==75556465)
 local ice=a[1].planets[2]
 assert(ice.biome=="frozen" and not ice.starter)
+local snow=require "presentation.spindrift"
+local wind=snow.new(123,ice,e.width,e.height)
+local same=snow.new(123,ice,e.width,e.height)
+local gust=snow.gust(wind,0)
+assert(#wind.bands==12 and gust==snow.gust(same,0))
+local x,y,width,height,opacity=snow.position(wind,wind.bands[1],0,gust)
+assert(x==snow.position(same,same.bands[1],0,gust) and x~=snow.position(wind,wind.bands[1],1,gust))
+assert(y>0 and width>0 and height>0 and opacity>0 and opacity<=.26)
+
 local seed=genesis.expedition_seed(4322,ice,1)
 assert(seed~=75556465 and seed==genesis.expedition_seed(4322,b[1].planets[2],1))
 local cold=e.new(seed,ice)
