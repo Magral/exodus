@@ -208,6 +208,15 @@ finish_probe() {
 }
 
 start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0"
+if grep -Fq 'EXODUS TOUCH VERSION CHECK' "$log"; then
+    report_error "Version metadata was requested without a player action"
+fi
+tap 640 145
+wait_log "VERSION CHECK requested"
+wait_log "VERSION CHECK result=" 1 24
+grep -Eq 'EXODUS TOUCH VERSION CHECK result=(available|current|unpublished|limited|network|unavailable)$' "$log" ||
+    report_error "The version button did not report a valid metadata or network status"
+adb exec-out screencap -p > "$reports/$phase-version-check.png"
 land
 tap 1108 80
 wait_log "PAUSE x=110.0"
