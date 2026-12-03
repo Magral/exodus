@@ -249,6 +249,7 @@ tap 810 200
 wait_log "LANDED seed=" 2 40
 grep -Eq 'EXODUS TOUCH LANDED seed=[0-9]+ planet=1:2 biome=frozen' "$log" ||
     report_error "Second landing was not on the frozen Eridan II"
+wait_log "ICE RADAR veins=3 hazards=10"
 sleep 1
 adb exec-out screencap -p > "$reports/$phase-ice-expedition.png"
 # Exercise the guaranteed route after the terrain changed, not just its start screen.
@@ -256,6 +257,7 @@ swipe 190 440 1240
 wait_log "STOP x=" 3
 awk '/planet=1:2 biome=frozen/{ice=1} ice && /EXODUS TOUCH STOP x=.* cargo=1$/ { found=1 } END { exit !found }' "$log" ||
     report_error "The first resource on Eridan II was not collected"
+wait_log "ICE RADAR remaining=2"
 adb exec-out screencap -p > "$reports/$phase-ice-pickup.png"
 # Return along the cleared corridor and recover the frozen world's different reward.
 swipe 340 90 1320
