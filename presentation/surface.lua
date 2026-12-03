@@ -2,6 +2,7 @@
 local random = require "visual_core.random"
 local noise = require "visual_core.noise"
 local nature = require "visual_core.procedural_nature"
+local camera = require "presentation.camera"
 local landmarks = require "presentation.landmarks"
 local tall_tree = require "presentation.canopy"
 local M = { width = 560, height = 255 }
@@ -188,6 +189,6 @@ function M.rasterize(w, checkpoint)
         if i%18==1 then checkpoint() end
         stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror,p.depth,p.light)
     end
-    return table.concat(pixels)
+    return camera.warp(pixels,M.width,M.height,checkpoint)
 end
 return M
