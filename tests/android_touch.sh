@@ -104,7 +104,7 @@ finish_probe() {
 
 start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0"
 land
-tap 1108 51
+tap 1108 80
 wait_log "PAUSE x=110.0"
 swipe 190 420 450
 sleep 1
@@ -127,7 +127,7 @@ finish_probe
 
 start_phase landscape-20x9 720x1600 1600 720 "READY credits=6 expeditions=1"
 land
-tap 1108 51
+tap 1108 80
 wait_log "PAUSE x=110.0"
 adb exec-out screencap -p > "$reports/$phase-paused.png"
 tap 640 316
