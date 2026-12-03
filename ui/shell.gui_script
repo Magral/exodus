@@ -12,6 +12,8 @@ local camera = require "presentation.camera"
 local water_motion = require "presentation.water_motion"
 local viewport = require "presentation.viewport"
 local release_check = require "core.release_check"
+local orbit = require "presentation.orbit"
+local texture_cache = require "visual_core.texture_cache"
 local TOUCH, POINTER, TOUCH_SOURCE = hash("touch"), hash("pointer"), hash("touch")
 local ox,oy=80,100
 local function v(x,y) return vmath.vector3(x,y,0) end
@@ -128,8 +130,26 @@ map=function(self,selected)
     }
     local t=palette[planet.biome]
     local halo=disc(self,175,color(t[1],t[2],t[3],.22)); gui.set_position(halo,v(698,439))
-    local orb=disc(self,153,color(t[1]*.83,t[2]*.83,t[3]*.83)); gui.set_position(orb,v(698,439))
-    local core=disc(self,130,color(t[1],t[2],t[3])); gui.set_position(core,v(692,443))
+    local key=orbit.key(planet)
+    self.orbit_texture=self.orbit_texture or dynamic.new("exodus_orbit",orbit.size,orbit.size)
+    local texture=self.orbit_texture
+    if not texture.ready or texture.revision~=key then
+        self.orbit_cache=self.orbit_cache or texture_cache.new(3,3*orbit.size^2*4)
+        local pixels=self.orbit_cache:get(key)
+        if not pixels then
+            pixels=orbit.rasterize(planet)
+            self.orbit_cache:put(key,pixels,#pixels)
+        end
+        dynamic.upload(texture,pixels,key)
+    end
+    if texture.ready and texture.revision==key then
+        local orb=rect(self,698,439,190,190,color(1,1,1))
+        gui.set_texture(orb,texture.name)
+        probe(self,"ORBIT ART planet=%s",planet.id)
+    else
+        local core=disc(self,130,color(t[1],t[2],t[3]))
+        gui.set_position(core,v(698,439))
+    end
     text(self,965,531,planet.name,1.26)
     text(self,965,480,planet.biome_label,.94,color(.61,.80,.77))
     text(self,965,435,string.format("Тяготение: %.2f земного",planet.gravity),.78)

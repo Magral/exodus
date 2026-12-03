@@ -184,6 +184,7 @@ land() {
         wait_log "PLANET system=2 orbit=1 landable=false"
         tap 426 465
         wait_log "PLANET system=2 orbit=2 landable=false"
+        wait_log "ORBIT ART planet=2:2"
         adb exec-out screencap -p > "$reports/$phase-scan.png"
         tap 810 200
         sleep 1
@@ -242,6 +243,7 @@ tap 640 225
 wait_log "MAP" 2
 tap 426 465
 wait_log "PLANET system=1 orbit=2 landable=true"
+wait_log "ORBIT ART planet=1:2"
 adb exec-out screencap -p > "$reports/$phase-ice-map.png"
 tap 810 200
 wait_log "LANDED seed=" 2 40
