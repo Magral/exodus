@@ -11,6 +11,7 @@ local actors = require "presentation.actors"
 local camera = require "presentation.camera"
 local water_motion = require "presentation.water_motion"
 local viewport = require "presentation.viewport"
+local release_check = require "core.release_check"
 local TOUCH, POINTER, TOUCH_SOURCE = hash("touch"), hash("pointer"), hash("touch")
 local ox,oy=80,100
 local function v(x,y) return vmath.vector3(x,y,0) end
@@ -50,6 +51,7 @@ local function clear(self)
     self.stick_base, self.stick_thumb = nil, nil
     for i=#self.nodes,1,-1 do gui.delete_node(self.nodes[i]) end
     self.nodes={}; self.buttons={}
+    self.release_notice=nil
     self.water_nodes=nil
     self.view_root,self.view_x,self.view_y=nil,nil,nil
 end
@@ -62,6 +64,24 @@ local function frame(self,title)
     rect(self,640,360,1280,720,color(.035,.055,.075))
     if title then text(self,640,664,title,1.35) end
 end
+local function release_notice(self, text)
+    self.release_status=text
+    if self.release_notice then gui.set_text(self.release_notice,text) end
+end
+local function check_release(self)
+    if self.release_pending then return end
+    self.release_pending=true
+    release_notice(self,"Проверяем версию…")
+    probe(self,"VERSION CHECK requested")
+    release_check.check("Magral","exodus",self.installed_version,http.request,json.decode,function(result,version)
+        self.release_pending=false
+        if result=="available" then release_notice(self,"Доступна новая версия: "..version)
+        elseif result=="current" then release_notice(self,"Новых версий нет")
+        elseif result=="unpublished" then release_notice(self,"Стабильная версия ещё не опубликована")
+        else release_notice(self,"Не удалось проверить версию. Можно играть без сети.") end
+        probe(self,"VERSION CHECK result=%s",result)
+    end)
+end
 local ship,map,landing,settle,draw_world
 ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
@@ -70,6 +90,8 @@ ship=function(self)
     text(self,640,395,"Кредиты: "..self.profile.credits,1.05)
     text(self,640,348,"Вылазок: "..self.profile.expeditions,.85)
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
+    button(self,640,145,330,"Проверить версию",function() check_release(self) end)
+    self.release_notice=text(self,640,90,self.release_status or ("Версия "..self.installed_version),.72,color(.64,.79,.80))
 end
 local function scan_row(self,x,y,w,label,selected,fn)
     local fill=selected and color(.13,.31,.38) or color(.065,.13,.18)
@@ -529,6 +551,7 @@ function init(self)
     gui.set_safe_area_mode(gui.SAFE_AREA_BOTH)
     self.nodes={}; self.buttons={}; self.state=state.new(); self.clock=clock.new()
     self.touch_probe=sys.get_config_int("exodus.touch_probe",0)==1
+    self.installed_version=sys.get_config_string("project.version","")
     self.profile=storage.load() or profile.new(self.touch_probe and 4322 or math.floor(os.time())%2147483646)
     self.catalog=genesis.catalog(self.profile.seed)
     self.system_index,self.planet_index=1,4

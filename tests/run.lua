@@ -93,4 +93,23 @@ assert(cold.cargo==1)
 e.target(cold,e.ship_x,e.ship_y)
 for i=1,150 do e.step(cold,1/30) end
 assert(cold.outcome=="extracted" and e.reward(cold)==6)
+local release_check=require "core.release_check"
+local function reported(code, item)
+    local result, version, requests
+    requests=0
+    release_check.check("Magral","exodus","1.9.9",function(url,method,receive,_,body,options)
+        requests=requests+1
+        assert(url=="https://api.github.com/repos/Magral/exodus/releases/latest" and method=="GET")
+        assert(body==nil and options.path==nil and options.timeout>0)
+        receive(nil,nil,{status=code,response="test"})
+    end,function() return item end,function(status,latest) result,version=status,latest end)
+    assert(requests==1)
+    return result,version
+end
+local status,version=reported(200,{draft=false,prerelease=false,tag_name="v1.10.0",
+    assets={{browser_download_url="unused"}}})
+assert(status=="available" and version=="1.10.0")
+assert(reported(200,{draft=false,prerelease=false,tag_name="v1.9.9"})=="current")
+assert(reported(200,{draft=false,prerelease=true,tag_name="v2.0.0-rc.1"})=="invalid")
+assert(reported(404)=="unpublished" and reported(0)=="network")
 print("EXODUS: Lua regression OK")
