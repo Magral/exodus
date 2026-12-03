@@ -1,17 +1,19 @@
 -- Pure model. Renderers read snapshots; no GUI or system APIs.
 local random = require "visual_core.random"
+local navigation = require "world.sector_navigation"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5 }
 local function clamp(v, a, b) return math.max(a, math.min(v, b)) end
 local function dist2(a, b)
     local x, y = a.x - b.x, a.y - b.y
     return x*x + y*y
 end
-local function move(a, x, y, speed, dt)
+local function move(a, x, y, speed, dt, shelves)
     local dx, dy = x-a.x, y-a.y
     local d = math.sqrt(dx*dx+dy*dy)
     if d > 0 then
         local k = math.min(1, speed*dt/d)
-        a.x, a.y = a.x+dx*k, a.y+dy*k
+        local nx,ny=a.x+dx*k,a.y+dy*k
+        if shelves then navigation.move(shelves,a,nx,ny) else a.x,a.y=nx,ny end
     end
 end
 function M.flight_conditions(planet)
@@ -43,6 +45,11 @@ function M.new(seed,planet)
         w.enemies[i] = {x=foes:integer(480,1060), y=foes:integer(40,470),
             hp=36, speed=foes:integer(36,58), cooldown=0, active=false}
     end
+    if planet and planet.biome=="frozen" and not planet.starter then
+        w.ice_shelves=navigation.ice(seed,M.width,M.height)
+        for i=2,#w.resources do navigation.clear_spawn(w.ice_shelves,w.resources[i],M.ship_y) end
+        for _,enemy in ipairs(w.enemies) do navigation.clear_spawn(w.ice_shelves,enemy,M.ship_y) end
+    end
     return w
 end
 function M.target(w, x, y)
@@ -66,10 +73,11 @@ function M.step(w, dt)
     w.threat = clamp(w.time/150 + w.cargo*.045,0,1)
     w.shot = nil
     if w.axis_x then
-        p.x = clamp(p.x + w.axis_x*w.speed*dt, 20, M.width-20)
-        p.y = clamp(p.y + w.axis_y*w.speed*dt, 20, M.height-20)
+        local x=clamp(p.x + w.axis_x*w.speed*dt,20,M.width-20)
+        local y=clamp(p.y + w.axis_y*w.speed*dt,20,M.height-20)
+        if w.ice_shelves then navigation.move(w.ice_shelves,p,x,y) else p.x,p.y=x,y end
     elseif w.target_x then
-        move(p,w.target_x,w.target_y,w.speed,dt)
+        move(p,w.target_x,w.target_y,w.speed,dt,w.ice_shelves)
     end
     for _,r in ipairs(w.resources) do
         if not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
@@ -83,7 +91,7 @@ function M.step(w, dt)
             local d=dist2(p,e)
             if d <= 210^2 then e.active=true end
             if e.active then
-                if d > 23^2 then move(e,p.x,p.y,e.speed*(1+w.threat*.55),dt) end
+                if d > 23^2 then move(e,p.x,p.y,e.speed*(1+w.threat*.55),dt,w.ice_shelves) end
                 e.cooldown=math.max(0,e.cooldown-dt)
                 d=dist2(p,e)
                 if d <= 26^2 and e.cooldown <= 0 then

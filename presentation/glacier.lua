@@ -17,6 +17,10 @@ function M.rasterize(world,width,height,checkpoint)
         fractures[i]={x=rng:integer(18,width-18),y=i%2==0 and rng:integer(35,81) or rng:integer(166,230),
             run=rng:integer(54,128), bend=rng:float(-.58,.58), width=rng:integer(3,8), phase=rng:float(0,6)}
     end
+    local shelves={}
+    for _,s in ipairs(world.ice_shelves or {}) do
+        shelves[#shelves+1]={x=s.x*width/1120,y=height-s.y*height/510,r=s.r*width/1120}
+    end
     local pixels={}
     for y=0,height-1 do
         if y%5==0 then checkpoint() end
@@ -46,8 +50,19 @@ function M.rasterize(world,width,height,checkpoint)
             end
             cut,edge=cut*(1-path),edge*(1-path)
             local vignette=1-margin*(.17+.05*abs(x/width-.5))
-            pixels[#pixels+1]=rgb((mix(r,23,cut)+edge*41)*vignette,
-                (mix(g,78,cut)+edge*38)*vignette,(mix(b,112,cut)+edge*35)*vignette)
+            r,g,b=mix(r,23,cut)+edge*41,mix(g,78,cut)+edge*38,mix(b,112,cut)+edge*35
+            for _,s in ipairs(shelves) do
+                local dx,dy=x-s.x,y-s.y
+                local d=dx*dx+dy*dy
+                if d<s.r*s.r then
+                    local hard=unit(1.38-d/(s.r*s.r))
+                    local glint=unit(.64-(dx+dy)/(s.r*2))*40+shade*.45
+                    r,g,b=mix(r,43+glint,hard),mix(g,108+glint,hard),mix(b,151+glint,hard)
+                elseif d<(s.r+2)^2 then
+                    r,g,b=r+28,g+31,b+29
+                end
+            end
+            pixels[#pixels+1]=rgb(r*vignette,g*vignette,b*vignette)
         end
     end
     return camera.warp(pixels,width,height,checkpoint)
