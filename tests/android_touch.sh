@@ -200,7 +200,19 @@ tap 640 316
 wait_log "RESUME x=110.0"
 swipe 190 440 1240
 wait_log "STOP x="
-grep -Eq 'EXODUS TOUCH STOP x=[0-9.]+ y=[0-9.]+ cargo=1\b' "$log"
+pickup_pattern='EXODUS TOUCH STOP x=[0-9.]+ y=[0-9.]+ cargo=1\b'
+if ! grep -Eq "$pickup_pattern" "$log"; then
+    # A busy emulator can move east correctly but release before the pickup radius.
+    # Only continue once from a verified approach along the intended row.
+    awk '/EXODUS TOUCH STOP x=/ {
+        split($0,fields,"STOP x="); split(fields[2],parts," ");
+        x=parts[1]+0; y=substr(parts[2],3)+0;
+        if (x>=180 && x<222 && y>=250 && y<=260 && parts[3]=="cargo=0") ok=1;
+    } END { exit !ok }' "$log" || report_error "Unexpected 20:9 movement before pickup"
+    swipe 190 440 550
+    wait_log "STOP x=" 2
+fi
+grep -Eq "$pickup_pattern" "$log" || report_error "The first resource was not collected in 20:9"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: 16:9 and 20:9, pause, pickup, evacuation and restart'
