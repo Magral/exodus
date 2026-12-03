@@ -76,8 +76,21 @@ assert(#a==3 and #a[1].planets==4)
 for i,system in ipairs(a) do
     for j,item in ipairs(system.planets) do
         assert(item.seed==b[i].planets[j].seed and item.biome==b[i].planets[j].biome)
-        assert(item.landable==(i==1 and j==4))
+        assert(item.landable==(i==1 and (j==2 or j==4)))
     end
 end
 assert(genesis.expedition_seed(4322,a[1].planets[4],1)==75556465)
+local ice=a[1].planets[2]
+assert(ice.biome=="frozen" and not ice.starter)
+local seed=genesis.expedition_seed(4322,ice,1)
+assert(seed~=75556465 and seed==genesis.expedition_seed(4322,b[1].planets[2],1))
+local cold=e.new(seed,ice)
+assert(cold.speed>=148*.90 and cold.speed<=148*1.14 and cold.extract_time>e.extract_seconds)
+assert(e.new(75556465,a[1].planets[4]).speed==148)
+e.target(cold,245,255)
+for i=1,90 do e.step(cold,1/30) end
+assert(cold.cargo==1)
+e.target(cold,e.ship_x,e.ship_y)
+for i=1,150 do e.step(cold,1/30) end
+assert(cold.outcome=="extracted" and e.reward(cold)==6)
 print("EXODUS: Lua regression OK")
