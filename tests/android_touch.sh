@@ -178,6 +178,22 @@ land() {
         wait_log "MAP"
     fi
     sleep 1
+    wait_log "PLANET system=1 orbit=4 landable=true"
+    if [[ "$phase" == "landscape-16x9" ]]; then
+        tap 190 465
+        wait_log "PLANET system=2 orbit=1 landable=false"
+        tap 426 465
+        wait_log "PLANET system=2 orbit=2 landable=false"
+        adb exec-out screencap -p > "$reports/$phase-scan.png"
+        tap 810 200
+        sleep 1
+        if grep -Fq 'EXODUS TOUCH LANDED' "$log"; then
+            report_error "A scan-only planet accepted landing"
+        fi
+        tap 190 516
+        wait_log "PLANET system=1 orbit=4 landable=true" 2
+    fi
+    adb exec-out screencap -p > "$reports/$phase-map.png"
     tap 810 200
     wait_log "LANDED seed=" 1 40
     sleep 1
