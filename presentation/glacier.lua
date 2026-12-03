@@ -1,0 +1,55 @@
+-- Wind-sculpted snowfields and exposed ice: one RGBA terrain, no extra textures.
+local random=require "visual_core.random"
+local camera=require "presentation.camera"
+local M={}
+local floor,abs,sin,cos,min,max=math.floor,math.abs,math.sin,math.cos,math.min,math.max
+local function unit(x) return max(0,min(1,x)) end
+local function mix(a,b,x) return a+(b-a)*x end
+local function rgb(r,g,b) return string.char(floor(unit(r/255)*255+.5),floor(unit(g/255)*255+.5),floor(unit(b/255)*255+.5),255) end
+
+function M.rasterize(world,width,height,checkpoint)
+    local rng=random.new(world.seed):fork("exodus.art.glacier.v1")
+    local shift=rng:float(0,6)
+    local frost=unit((-world.planet.temperature-15)/59)
+    local fractures={}
+    -- Long glaciers split into shelves, kept away from the unobstructed landing corridor.
+    for i=1,7 do
+        fractures[i]={x=rng:integer(18,width-18),y=i%2==0 and rng:integer(35,81) or rng:integer(166,230),
+            run=rng:integer(54,128), bend=rng:float(-.58,.58), width=rng:integer(3,8), phase=rng:float(0,6)}
+    end
+    local pixels={}
+    for y=0,height-1 do
+        if y%5==0 then checkpoint() end
+        local depth=y/height
+        for x=0,width-1 do
+            local wind_y=height*.5+sin(x*.012+shift)*min(15,max(0,x-125)*.17)
+            local path=unit(1.35-abs(y-wind_y)/36)
+            local broad=sin(x*.024+y*.053+shift)*.62+cos(x*.039-y*.035+shift)*.38
+            local layers=sin(x*.034+y*.18+broad*1.6)
+            local fine=((x*37+y*39+x*y*13)%31-15)*.39
+            local shade=broad*21+layers*(2+5*abs(broad))+fine
+            local margin=unit(abs(depth-.5)*1.8)
+            local frost_lit=unit(.62+broad*.34-margin*.26)*frost
+            local r=mix(126+frost_lit*42,79,path)+shade
+            local g=mix(169+frost_lit*39,115,path)+shade
+            local b=mix(187+frost_lit*44,137,path)+shade*.72
+            local cut,edge=0,0
+            for _,f in ipairs(fractures) do
+                local t=(x-f.x)/f.run
+                if abs(t)<1 then
+                    local spine=f.y+(x-f.x)*f.bend+sin(t*9+f.phase)*9+cos(t*20+f.phase)*3
+                    local d=y-spine
+                    local radius=f.width* (1-abs(t))+.9
+                    cut=max(cut,unit((radius-abs(d))*.85))
+                    edge=max(edge,unit(1-abs(d-radius-1.6)/2.8)*(1-abs(t)))
+                end
+            end
+            cut,edge=cut*(1-path),edge*(1-path)
+            local vignette=1-margin*(.17+.05*abs(x/width-.5))
+            pixels[#pixels+1]=rgb((mix(r,23,cut)+edge*41)*vignette,
+                (mix(g,78,cut)+edge*38)*vignette,(mix(b,112,cut)+edge*35)*vignette)
+        end
+    end
+    return camera.warp(pixels,width,height,checkpoint)
+end
+return M

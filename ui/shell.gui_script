@@ -114,7 +114,12 @@ map=function(self,selected)
     text(self,965,403,string.format("Температура: %+d °C",planet.temperature),.78)
     text(self,965,371,string.format("Давление: %.2f атм",planet.pressure),.78)
     text(self,965,331,"Сид планеты: "..planet.seed,.70,color(.55,.72,.76))
-    self.notice=text(self,875,272,planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт.",.68,color(.64,.79,.80))
+    local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
+    if planet.landable and not planet.starter then
+        local speed,delay=expedition.flight_conditions(planet)
+        status=string.format("Скорость скафандра: %d%%  ·  Стыковка: %.1f с",math.floor(speed/148*100+.5),delay)
+    end
+    self.notice=text(self,875,272,status,.68,color(.64,.79,.80))
     if planet.landable then
         button(self,810,200,270,"Высадиться",function() landing(self) end)
     else
@@ -213,8 +218,9 @@ local function create_hud(self)
     rect(self,81,658,2,82,color(.37,.63,.66,.82))
     local hp=meter(self,94,674,202,"Здоровье",color(.86,.27,.25))
     local shield=meter(self,94,638,202,"Щит",color(.26,.65,.89))
-    text(self,640,675,"ЭРИДАН IV",1.02,WHITE)
-    text(self,640,643,"ЛЕСНОЙ БИОМ · РАЗВЕДКА",.53,MUTED)
+    local planet=self.world.planet
+    text(self,640,675,planet.starter and "ЭРИДАН IV" or planet.name,1.02,WHITE)
+    text(self,640,643,planet.starter and "ЛЕСНОЙ БИОМ · РАЗВЕДКА" or (planet.biome_label.." · РАЗВЕДКА"),.53,MUTED)
     rect(self,1003,659,219,82,color(.022,.035,.048,.96))
     rect(self,894,659,2,82,color(.37,.63,.66,.82))
     local cargo=label(self,906,682,"",.65,WHITE)
@@ -314,7 +320,7 @@ local function refresh(self,dt)
     readout(hud.threat,"Угроза  "..(high and "высокая" or w.threat>=.25 and "средняя" or "низкая"))
     gui.set_color(hud.threat,high and AMBER or WHITE)
     if w.extraction>0 then
-        readout(hud.extraction,string.format("Эвакуация  %d%%",math.min(100,math.floor(w.extraction/expedition.extract_seconds*100))))
+        readout(hud.extraction,string.format("Эвакуация  %d%%",math.min(100,math.floor(w.extraction/w.extract_time*100))))
     elseif w.cargo>0 then
         readout(hud.extraction,"К кораблю")
     else
@@ -343,7 +349,7 @@ local function prepare_art(self,payload)
     end
     self.art=self.art or dynamic.new("eridan_surface",surface.width,surface.height,{flip_vertically=false})
     if payload.surface then
-        assert(dynamic.upload(self.art,payload.surface,self.world.seed), "could not upload Eridan surface")
+        assert(dynamic.upload(self.art,payload.surface,self.world.surface_revision), "could not upload sector surface")
         self.water_art=payload.water
     end
 end
@@ -413,9 +419,10 @@ landing=function(self)
     end
     self.profile=candidate
     assert(state.transition(self.state,"LOADING"))
-    self.world=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions))
+    self.world=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet)
+    self.world.surface_revision=planet.id..":"..self.world.seed
     frame(self,"ПОДГОТОВКА ВЫСАДКИ")
-    text(self,640,402,"ЭРИДАН IV",1.20,WHITE)
+    text(self,640,402,planet.name,1.20,WHITE)
     text(self,640,350,"Сканируем рельеф сектора…",.78,MUTED)
     self.scan_slice=0
     self.scan_progress=rect(self,460,306,360,5,color(.29,.68,.69))
@@ -429,7 +436,7 @@ landing=function(self)
                 result[id]=actors.rasterize(id)
             end
         end
-        if not self.art or not self.art.ready or self.art.revision~=self.world.seed then
+        if not self.art or not self.art.ready or self.art.revision~=self.world.surface_revision then
             result.surface,result.water=surface.rasterize(self.world,coroutine.yield)
         end
         return result
@@ -455,7 +462,7 @@ local function load_sector(self)
     end
     assert(state.transition(self.state,"EXPEDITION"))
     draw_world(self)
-    probe(self,"LANDED seed=%d",self.world.seed)
+    probe(self,"LANDED seed=%d planet=%s biome=%s",self.world.seed,self.world.planet.id,self.world.planet.biome)
 end
 settle=function(self)
     local w=self.world
@@ -495,7 +502,7 @@ local function smoke(self)
         if self.state.current~="LOADING" then break end
         step_frame(self,1/60)
     end
-    assert(self.state.current=="EXPEDITION" and self.art.revision==self.world.seed)
+    assert(self.state.current=="EXPEDITION" and self.art.revision==self.world.surface_revision)
     draw_pause(self)
     local before=self.world.time
     step_frame(self,1/30)

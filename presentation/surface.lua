@@ -7,6 +7,7 @@ local landmarks = require "presentation.landmarks"
 local tall_tree = require "presentation.canopy"
 local outcrops = require "presentation.outcrops"
 local understory = require "presentation.understory"
+local glacier = require "presentation.glacier"
 local M = { width = 560, height = 255 }
 local floor, min, max, abs, sin, sqrt = math.floor, math.min, math.max, math.abs, math.sin, math.sqrt
 local function unit(x) return max(0, min(1, x)) end
@@ -79,6 +80,7 @@ local function clear_ground(w,x,y,radius)
 end
 function M.rasterize(w, checkpoint)
     checkpoint=checkpoint or function() end
+    if w.planet and w.planet.biome=="frozen" then return glacier.rasterize(w,M.width,M.height,checkpoint) end
     local rng=random.new(w.seed):fork("exodus.art.eridan.surface.v1")
     local seed=rng:integer(1,2147483646)
     local hills=field(seed,30,15,checkpoint)

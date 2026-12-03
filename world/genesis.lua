@@ -15,12 +15,13 @@ local function generate_planet(seed, system, orbit, starter)
     local id = system .. ":" .. orbit
     local world_seed = random.hash(seed, "exodus.genesis.1:"..id)
     local rng = random.new(world_seed)
-    local kind = starter and "forest" or rng:pick(choices)
+    local ice_route = system==1 and orbit==2
+    local kind = starter and "forest" or (ice_route and "frozen" or rng:pick(choices))
     local biome = biomes[kind]
     local fields = rng:fork("physical")
     return {
         id=id, seed=world_seed, name=systems[system].." "..roman[orbit],
-        biome=kind, biome_label=biome.label, starter=starter, landable=starter,
+        biome=kind, biome_label=biome.label, starter=starter, landable=starter or ice_route,
         gravity=fields:float(biome.gravity[1],biome.gravity[2]),
         temperature=fields:integer(biome.temp[1],biome.temp[2]),
         pressure=fields:float(biome.pressure[1],biome.pressure[2]),

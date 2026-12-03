@@ -14,9 +14,16 @@ local function move(a, x, y, speed, dt)
         a.x, a.y = a.x+dx*k, a.y+dy*k
     end
 end
-function M.new(seed)
+function M.flight_conditions(planet)
+    if not planet or planet.starter then return 148,M.extract_seconds end
+    -- The suit compensates for most gravity and pressure differences.
+    return 148*clamp(math.sqrt(1/planet.gravity),.90,1.14),
+        M.extract_seconds+clamp((1-planet.pressure)*.65,0,.50)
+end
+function M.new(seed,planet)
     local rng = random.new(seed)
-    local w = { seed = seed, time = 0, cargo = 0, value = 0, threat = 0,
+    local speed,extract_time=M.flight_conditions(planet)
+    local w = { seed = seed, planet = planet, speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=M.max_shield, cooldown=0 },
         resources = {}, enemies = {}, tiles = {}, extraction = 0, shot = nil }
@@ -59,10 +66,10 @@ function M.step(w, dt)
     w.threat = clamp(w.time/150 + w.cargo*.045,0,1)
     w.shot = nil
     if w.axis_x then
-        p.x = clamp(p.x + w.axis_x*148*dt, 20, M.width-20)
-        p.y = clamp(p.y + w.axis_y*148*dt, 20, M.height-20)
+        p.x = clamp(p.x + w.axis_x*w.speed*dt, 20, M.width-20)
+        p.y = clamp(p.y + w.axis_y*w.speed*dt, 20, M.height-20)
     elseif w.target_x then
-        move(p,w.target_x,w.target_y,148,dt)
+        move(p,w.target_x,w.target_y,w.speed,dt)
     end
     for _,r in ipairs(w.resources) do
         if not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
@@ -97,7 +104,7 @@ function M.step(w, dt)
     if p.hp <= 0 then w.outcome="dead"; w.extraction=0; return end
     if w.cargo > 0 and dist2(p,w.ship)<=44^2 then
         w.extraction=w.extraction+dt
-        if w.extraction>=M.extract_seconds then w.outcome="extracted" end
+        if w.extraction>=w.extract_time then w.outcome="extracted" end
     else w.extraction=0 end
 end
 function M.reward(w)

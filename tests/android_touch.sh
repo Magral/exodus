@@ -228,9 +228,21 @@ wait_log "SETTLEMENT outcome=extracted reward=6" 1 25
 sleep 1
 tap 640 220
 wait_log "SAVED credits=6 expeditions=1"
+# Land on the icy route without restarting: the texture from Eridan IV must be replaced.
+tap 640 225
+wait_log "MAP" 2
+tap 426 465
+wait_log "PLANET system=1 orbit=2 landable=true"
+adb exec-out screencap -p > "$reports/$phase-ice-map.png"
+tap 810 200
+wait_log "LANDED seed=" 2 40
+grep -Eq 'EXODUS TOUCH LANDED seed=[0-9]+ planet=1:2 biome=frozen' "$log" ||
+    report_error "Second landing was not on the frozen Eridan II"
+sleep 1
+adb exec-out screencap -p > "$reports/$phase-ice-expedition.png"
 finish_probe
 
-start_phase landscape-20x9 720x1600 1600 720 "READY credits=6 expeditions=1"
+start_phase landscape-20x9 720x1600 1600 720 "READY credits=6 expeditions=2"
 land
 tap 1108 80
 wait_log "PAUSE x=110.0"
