@@ -5,6 +5,7 @@ local nature = require "visual_core.procedural_nature"
 local camera = require "presentation.camera"
 local landmarks = require "presentation.landmarks"
 local tall_tree = require "presentation.canopy"
+local outcrops = require "presentation.outcrops"
 local M = { width = 560, height = 255 }
 local floor, min, max, abs, sin, sqrt = math.floor, math.min, math.max, math.abs, math.sin, math.sqrt
 local function unit(x) return max(0, min(1, x)) end
@@ -112,6 +113,10 @@ function M.rasterize(w, checkpoint)
             local r=lerp(lerp(33,76,path),25,flood)
             local g=lerp(lerp(49,67,path),44,flood)
             local b=lerp(lerp(39,51,path),46,flood)
+            -- Damp, shaded ground and warm exposed shoulders use the same height field.
+            local moss=unit((leaf+.31*relief-.56)*5)*unit((rut-15)/45)*(1-flood*.7)
+            local stone_dust=unit((relief-.45)*4)*unit(1-abs(rut-22)/14)
+            r,g,b=r+moss*11+stone_dust*19,g+moss*18+stone_dust*12,b-moss*4+stone_dust*5
             pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*35+clearing*10+haze*3)*vignette),
                 channel((g+shade+glint+shaft*23+clearing*8+haze*8)*vignette),
                 channel((b+shade+glint+shaft*11+clearing*4+haze*13)*vignette),255)
@@ -185,10 +190,48 @@ function M.rasterize(w, checkpoint)
             end
         end
     end
+    -- Slate outcrops sit along the trail's shoulders, never on a pickup or the landing pad.
+    -- A separate stream keeps existing terrain, landmarks and vegetation unchanged.
+    local rock_rng=rng:fork("eridan.slate")
+    local stones={}
+    for i=1,47 do
+        local x=rock_rng:integer(13,M.width-14)
+        local y=rock_rng:integer(22,M.height-5)
+        local t=abs(y-trail_y[x])
+        local depth=unit((y-10)/(M.height-20))
+        local size=floor(rock_rng:integer(9,39)*(.50+depth*.79))
+        local at_ruin=arch_x and abs(x-arch_x)<58 and y>arch_y-63 and y<arch_y+17
+        local in_water=((x-basin_x)/113)^2+((y-basin_y+14)/53)^2<1
+        if t>28+size*.22 and not at_ruin and not in_water and clear_ground(w,x,y,size*1.65) then
+            local open=true
+            for _,p in ipairs(props) do
+                if p.kind=="tree" and abs(p.x-x)<p.size*.29+size*.35 and abs(p.y-y)<size*.42 then
+                    open=false; break
+                end
+            end
+            if open then
+                stones[#stones+1]={x=x,y=y,size=size,depth=depth,seed=rock_rng:integer(1,143)}
+                if size>=21 and clear_ground(w,x+size*.62,y+size*.12,size) then
+                    stones[#stones+1]={x=x+size*.62,y=y+size*.12,size=size*.42,depth=depth,seed=rock_rng:integer(1,143)}
+                end
+            end
+        end
+    end
+    table.sort(stones,function(a,b) return a.y<b.y or (a.y==b.y and a.x<b.x) end)
+    local next_rock=1
+    local function draw_stones(y)
+        while stones[next_rock] and stones[next_rock].y<=y do
+            local stone=stones[next_rock]
+            outcrops.draw(paint,ellipse,stone.x,stone.y,stone.size,stone.depth,stone.seed)
+            next_rock=next_rock+1
+        end
+    end
     for i,p in ipairs(props) do
         if i%18==1 then checkpoint() end
+        draw_stones(p.y)
         stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror,p.depth,p.light)
     end
+    draw_stones(M.height)
     return camera.warp(pixels,M.width,M.height,checkpoint),water
 end
 return M
