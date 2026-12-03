@@ -145,7 +145,8 @@ function M.rasterize(w, checkpoint)
     checkpoint()
     local water=landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
     checkpoint()
-    if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng) end
+    -- Give the ruin its own visual stream; changing masonry does not move water.
+    if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng:fork("masonry")) end
     local samples={}
     for i=1,3 do
         local n=rng:integer(1,2147483646)
@@ -166,7 +167,7 @@ function M.rasterize(w, checkpoint)
         local size=kind=="tree" and rng:integer(24,62) or kind=="mushroom" and rng:integer(17,44) or rng:integer(10,31)
         local depth=unit((y-10)/(M.height-20))
         size=max(8,floor(size*(.62+depth*.69)+.5))
-        local at_ruin=arch_x and abs(x-arch_x)<57 and y>arch_y-68 and y<arch_y+13
+        local at_ruin=arch_x and abs(x-arch_x)<63 and y>arch_y-73 and y<arch_y+14
         local in_water=((x-basin_x)/101)^2+((y-basin_y+14)/47)^2<1
         if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and clear_ground(w,x,y,size*.8) then
             local sample=rng:integer(1,3)

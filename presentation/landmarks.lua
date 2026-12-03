@@ -41,11 +41,32 @@ function M.find_arch(clear,seed)
 end
 function M.arch(paint,ellipse,x,y,rng)
     ellipse(x+8,y+7,63,18,14,20,16,.91)
-    ellipse(x-2,y-14,51,29,53,113,102,.45)
+    ellipse(x-7,y+6,53,22,126,104,61,.38)
+    ellipse(x-2,y-14,51,29,53,113,102,.40)
     local salt=rng:integer(1,11111)
     local spring=y-34
-    -- Four shallow treads settle the arch into the trail rather than floating it.
-    for i=1,4 do block(paint,x-38-i*2.7,y-14+i*4,74+i*5.4,4,salt+i) end
+    -- Staggered broken walls behind the portal, lit from above and left.
+    for side=-1,1,2 do
+        for j=0,2 do
+            local base=x+side*(45+5*j)-(side==-1 and 8 or 0)
+            local stone_y=y-15-j*2
+            local courses=j==0 and 4 or 2
+            for k=1,courses do
+                local width=11-j+rng:integer(-1,2)
+                block(paint,base+rng:integer(-1,1),stone_y-k*5,width,5,salt+j*37+k*13)
+            end
+        end
+    end
+    -- Shallow, chipped stair treads stay off the marked pickup corridor.
+    for i=1,4 do
+        local left=x-36-i*2.7
+        local yy=y-14+i*4
+        local width=71+i*5.4
+        block(paint,left,yy,width,4,salt+i)
+        local k=left+width*(.32+i*.075)
+        poly(paint,{{k,yy-3},{k+1,yy-3},{k+4,yy-1},{k+1,yy+1},{k-1,yy+1}},
+            39,44,37,.79)
+    end
     for side=-1,1,2 do
         local xx=x+side*32-8
         block(paint,xx-3,y-18,23,9,salt+side)
@@ -57,38 +78,50 @@ function M.arch(paint,ellipse,x,y,rng)
             ellipse(a,b,rng:integer(2,7),rng:integer(1,4),72,87,38,.51)
         end
     end
-    -- Front and offset back of the voussoirs, with cold shade inside the opening.
-    for back=1,0,-1 do
-        for i=0,10 do
-            local a=(i/11)*math.pi+.018
-            local b=((i+1)/11)*math.pi-.018
-            local inner,outer=23,41+rng:integer(-1,1)
-            local xo,yo=x+back*7,spring-back*5
-            local ps={{xo+cos(a)*inner,yo-sin(a)*inner*.72},{xo+cos(a)*outer,yo-sin(a)*outer*.72},
-                {xo+cos(b)*outer,yo-sin(b)*outer*.72},{xo+cos(b)*inner,yo-sin(b)*inner*.72}}
-            local v=back==1 and 54 or 82+i*3+rng:integer(-8,8)
-            poly(paint,ps,v+5,v+6,v-7,1,salt+i)
-            if back==0 then
-                local edge={{ps[2][1],ps[2][2]},{ps[3][1],ps[3][2]},
-                    {ps[3][1]+.5,ps[3][2]+1.8},{ps[2][1]-.5,ps[2][2]+1.8}}
-                poly(paint,edge,158,153,119,.75)
-                if i%2==0 then ellipse((ps[1][1]+ps[2][1])*.5,(ps[1][2]+ps[2][2])*.5,5,3,69,106,65,.58) end
-            end
+    local depth=.82
+    local function point(a,r,dx,dy)
+        return {x+dx+cos(a)*r,spring+dy-sin(a)*r*depth}
+    end
+    -- Draw the offset masonry shell first, then the radial front stones.
+    for i=0,10 do
+        local a=(i/11)*math.pi+.018
+        local b=((i+1)/11)*math.pi-.018
+        local inner=22+rng:integer(0,1)
+        local outer=39+rng:integer(-1,2)+(i==5 and 3 or 0)
+        local ia,ib,oa,ob=point(a,inner,0,0),point(b,inner,0,0),point(a,outer,0,0),point(b,outer,0,0)
+        local da,db=point(a,outer,8,-6),point(b,outer,8,-6)
+        local far_a,far_b=point(a,inner,8,-6),point(b,inner,8,-6)
+        local sun=(i/10)*23+rng:integer(-5,5)
+        poly(paint,{far_a,da,db,far_b},53,60,55,1,salt+i*3)
+        poly(paint,{oa,da,db,ob},91+sun,99+sun,76+sun*.9,1,salt+i*7)
+        poly(paint,{ia,far_a,far_b,ib},40,52,54,1,salt+i*11)
+        poly(paint,{ia,oa,ob,ib},74+sun,78+sun,68+sun*.8,1,salt+i*19)
+        local rim_a,rim_b=point(a,outer-2,0,0),point(b,outer-2,0,0)
+        poly(paint,{oa,ob,rim_b,rim_a},141+sun,141+sun,106+sun, .73)
+        local u,v=point(a,inner+2,0,0),point(b,inner+2,0,0)
+        poly(paint,{ia,ib,v,u},32,42,44,.61)
+        if i%2==0 then ellipse((oa[1]+ob[1])*.5,(oa[2]+ob[2])*.5,5,3,69,106,65,.58) end
+    end
+    -- Cyan is confined to broken inlays on the inside and their spill on the stone.
+    ellipse(x,y-15,23,11,45,144,133,.49)
+    for i=1,13 do
+        local a=.22+i*.90/14
+        local p=point(a,25,0,0)
+        local q=point(a,29,0,0)
+        if i%4~=0 then
+            ellipse(p[1],p[2],4,3,67,161,146,.49)
+            paint(floor(p[1]),floor(p[2]),114,216,199,.83)
+            if i%3==0 then paint(floor(q[1]),floor(q[2]),119,213,181,.63) end
         end
     end
-    -- Faint cyan traces cut into the floor of the empty doorway.
-    ellipse(x,y-14,27,15,37,176,168,.64)
-    for k=1,9 do
-        local a=rng:integer(-14,14)
-        local d=rng:integer(-5,5)
-        for j=0,2 do paint(floor(x+a+j),floor(y-13+d),100,209,196,.76) end
-    end
-    for i=1,12 do
-        local xx=x+rng:integer(-58,61)
-        local yy=y+rng:integer(2,11)
-        ellipse(xx,yy,rng:integer(2,7),rng:integer(1,3),109,109,91,.83)
+    for i=1,14 do
+        local xx=x+rng:integer(-55,58)
+        local yy=y+rng:integer(2,12)
+        ellipse(xx+1,yy+1,rng:integer(3,8),rng:integer(2,4),34,43,33,.8)
+        ellipse(xx,yy,rng:integer(2,6),rng:integer(1,2),121,116,88,.80)
     end
 end
+
 function M.basin(paint,ellipse,x,y,rng,checkpoint)
     checkpoint=checkpoint or function() end
     local salt=rng:integer(1,1999)
