@@ -84,7 +84,7 @@ local WHITE=color(.85,.93,.97)
 local MUTED=color(.55,.70,.78)
 local GREEN=color(.44,.80,.62)
 local AMBER=color(.97,.71,.35)
-local MAP_X,MAP_Y,MAP_W,MAP_H=1125,659,92,66
+local MAP_X,MAP_Y,MAP_DIAMETER=1155,661,76
 
 local function label(self,x,y,value,scale,tint,pivot)
     local n=text(self,x,y,value,scale,tint)
@@ -121,8 +121,10 @@ local function update_meter(bar,value,maximum)
 end
 
 local function map_position(node,entity)
-    local x=MAP_X+(entity.x/expedition.width-.5)*(MAP_W-10)
-    local y=MAP_Y+(entity.y/expedition.height-.5)*(MAP_H-10)
+    -- Keep the four corners of the rectangular sector inside the radar rim.
+    local range=(MAP_DIAMETER-12)*.7071
+    local x=MAP_X+(entity.x/expedition.width-.5)*range
+    local y=MAP_Y+(entity.y/expedition.height-.5)*range
     gui.set_position(node,v(x,y))
 end
 
@@ -152,23 +154,35 @@ local function draw_pause(self)
 end
 
 local function create_hud(self)
-    panel(self,218,660,276,88)
-    local hp=meter(self,94,674,248,"Здоровье",color(.86,.27,.25))
-    local shield=meter(self,94,638,248,"Щит",color(.26,.65,.89))
-    text(self,640,678,"ЭРИДАН IV",1.10,WHITE)
-    text(self,640,646,"ЛЕСНОЙ БИОМ · РАЗВЕДКА",.57,MUTED)
-    panel(self,1022,660,356,88)
-    local cargo=label(self,860,682,"",.58,WHITE)
-    local threat=label(self,860,660,"",.58,WHITE)
-    local extraction=label(self,860,638,"",.54,MUTED)
-    panel(self,MAP_X,MAP_Y,MAP_W,MAP_H)
-    rect(self,MAP_X,MAP_Y,MAP_W-12,1,EDGE)
-    rect(self,MAP_X,MAP_Y,1,MAP_H-12,EDGE)
+    -- Separate compact instruments; keep the landscape and one-thumb area clear.
+    rect(self,194,658,228,82,color(.022,.035,.048,.96))
+    rect(self,81,658,2,82,color(.37,.63,.66,.82))
+    local hp=meter(self,94,674,202,"Здоровье",color(.86,.27,.25))
+    local shield=meter(self,94,638,202,"Щит",color(.26,.65,.89))
+    text(self,640,675,"ЭРИДАН IV",1.02,WHITE)
+    text(self,640,643,"ЛЕСНОЙ БИОМ · РАЗВЕДКА",.53,MUTED)
+    rect(self,1003,659,219,82,color(.022,.035,.048,.96))
+    rect(self,894,659,2,82,color(.37,.63,.66,.82))
+    local cargo=label(self,906,682,"",.65,WHITE)
+    local threat=label(self,906,660,"",.54,WHITE)
+    local extraction=label(self,906,638,"",.46,MUTED)
+    local rim=disc(self,MAP_DIAMETER,color(.22,.40,.48))
+    gui.set_position(rim,v(MAP_X,MAP_Y))
+    local radar=disc(self,MAP_DIAMETER-3,color(.035,.080,.106))
+    gui.set_position(radar,v(MAP_X,MAP_Y))
+    local inner=disc(self,42,color(.28,.50,.53,.44))
+    gui.set_position(inner,v(MAP_X,MAP_Y))
+    gui.set_inner_radius(inner,20)
+    rect(self,MAP_X,MAP_Y,MAP_DIAMETER-12,1,color(.27,.44,.49,.42))
+    rect(self,MAP_X,MAP_Y,1,MAP_DIAMETER-12,color(.27,.44,.49,.42))
     local station=rect(self,0,0,7,7,GREEN)
-    local player=rect(self,0,0,6,6,WHITE)
+    local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player}
-    button(self,1108,51,180,"Пауза",function() draw_pause(self) end)
+    local pause=rect(self,1108,51,180,62,color(.035,.070,.090,.96))
+    rect(self,1108,76,156,1,color(.25,.45,.47,.70))
+    text(self,1108,51,"Ⅱ  ПАУЗА",.68,WHITE)
+    self.buttons[#self.buttons+1]={node=pause,fn=function() draw_pause(self) end}
 end
 
 local function refresh(self)
@@ -196,7 +210,7 @@ local function refresh(self)
     if w.extraction>0 then
         readout(hud.extraction,string.format("Эвакуация  %d%%",math.min(100,math.floor(w.extraction/expedition.extract_seconds*100))))
     elseif w.cargo>0 then
-        readout(hud.extraction,"Возвращайтесь к кораблю")
+        readout(hud.extraction,"К кораблю")
     else
         readout(hud.extraction,"Соберите груз")
     end
@@ -258,7 +272,7 @@ draw_world=function(self)
     self.player=artwork(self,"suit",0,0,40,44)
     self.shot=rect(self,0,0,32,32,color(.99,.75,.28,.8))
     create_hud(self)
-    text(self,555,51,"Нажмите и ведите палец · вернитесь к кораблю с грузом",.67,MUTED)
+    text(self,555,51,"Удерживайте и ведите палец",.57,MUTED)
     self.stick_base=disc(self,joystick.radius*2,color(.065,.13,.17,.72))
     self.stick_thumb=disc(self,35,color(.51,.76,.76,.8))
     gui.set_enabled(self.stick_base,false)

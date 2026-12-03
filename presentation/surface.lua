@@ -3,6 +3,7 @@ local random = require "visual_core.random"
 local noise = require "visual_core.noise"
 local nature = require "visual_core.procedural_nature"
 local landmarks = require "presentation.landmarks"
+local tall_tree = require "presentation.canopy"
 local M = { width = 560, height = 255 }
 local floor, min, max, abs, sin, sqrt = math.floor, math.min, math.max, math.abs, math.sin, math.sqrt
 local function unit(x) return max(0, min(1, x)) end
@@ -139,7 +140,8 @@ function M.rasterize(w, checkpoint)
         local n=rng:integer(1,2147483646)
         for _,kind in ipairs({"tree","fern","mushroom"}) do
             checkpoint()
-            samples[kind..i]=nature.rasterize(kind,n,96,96,{palette="forest"})
+            if kind=="tree" then samples[kind..i]=tall_tree.rasterize(n,checkpoint)
+            else samples[kind..i]=nature.rasterize(kind,n,96,96,{palette="forest"}) end
         end
     end
     local props={}
@@ -155,8 +157,20 @@ function M.rasterize(w, checkpoint)
         local in_water=((x-basin_x)/93)^2+((y-basin_y+7)/34)^2<1
         if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and clear_ground(w,x,y,size*.8) then
             props[#props+1]={x=x,y=y,kind=kind,size=size,sample=rng:integer(1,3),
-                tint=rng:float(.34,.72),mirror=i%2==0,depth=depth,
+                tint=rng:float(kind=="tree" and .57 or .34,kind=="tree" and .90 or .72),mirror=i%2==0,depth=depth,
                 light=unit(1-abs(x*.57+y-240)/108)}
+        end
+    end
+    -- Two fixed bands frame the map; only place tall foreground silhouettes
+    -- outside the evacuation corridor, points of interest and visible pickups.
+    local frame_rng=rng:fork("foreground")
+    for _,anchor in ipairs({{12,239},{40,252},{88,247},{417,251},{448,253}}) do
+        local x=anchor[1]+frame_rng:integer(-3,3)
+        local y=anchor[2]+frame_rng:integer(-4,2)
+        local size=frame_rng:integer(75,106)
+        if clear_ground(w,x,y,size*1.10) and ((x-basin_x)/93)^2+((y-basin_y+7)/36)^2>=1 then
+            props[#props+1]={x=x,y=y,kind="tree",size=size,sample=frame_rng:integer(1,3),
+                tint=frame_rng:float(.49,.67),mirror=x%2==0,depth=1,light=.14}
         end
     end
     table.sort(props,function(a,b) return a.y<b.y or (a.y==b.y and a.x<b.x) end)
