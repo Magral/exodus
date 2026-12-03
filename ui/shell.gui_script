@@ -410,7 +410,11 @@ local function refresh(self,dt)
             end
         end
     end
-    if hud.beacon_mark then gui.set_enabled(hud.beacon_mark,not w.beacon.taken) end
+    if hud.beacon_mark and w.beacon.taken then
+        gui.set_enabled(hud.beacon_mark,false)
+        hud.beacon_mark=nil
+        probe(self,"ICE BEACON ACQUIRED cargo=%d value=%d",w.cargo,w.value)
+    end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
     update_meter(hud.shield,w.player.shield,expedition.max_shield)
     readout(hud.cargo,string.format("Груз  %d/%d",w.cargo,expedition.capacity))
@@ -419,6 +423,12 @@ local function refresh(self,dt)
     gui.set_color(hud.threat,high and AMBER or WHITE)
     if w.extraction>0 then
         readout(hud.extraction,string.format("Эвакуация  %d%%",math.min(100,math.floor(w.extraction/w.extract_time*100))))
+    elseif w.beacon and w.beacon.near and not w.beacon.taken then
+        local status=w.cargo>=expedition.capacity and "Груз заполнен" or "Остановитесь у маяка"
+        if (w.beacon.scan or 0)>0 then
+            status=string.format("Сканирование  %d%%",math.floor(w.beacon.scan/expedition.beacon_scan_seconds*100))
+        end
+        readout(hud.extraction,status)
     elseif w.cargo>0 then
         readout(hud.extraction,w.beacon and w.beacon.taken and "Данные · к кораблю" or "К кораблю")
     else
@@ -491,7 +501,7 @@ draw_world=function(self)
             place(rect(self,0,0,19,23,color(.13,.22,.29)),x,y,scale,0,6)
             place(rect(self,0,0,7,43,color(.41,.57,.60)),x,y,scale,0,18)
             place(rect(self,0,0,20,7,color(.23,.30,.34)),x,y,scale,0,38)
-            place(text(self,0,0,"Маяк",.52,AMBER),x,y,scale*.52,0,58)
+            place(text(self,0,0,"Маяк",.52,AMBER),x,y,scale*.52,0,-18)
         end
         local c=r.kind==1 and color(.37,.84,.83) or r.kind==2 and color(.80,.65,.29) or color(.48,.75,.32)
         local x,y,scale=ground(r)

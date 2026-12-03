@@ -80,9 +80,16 @@ end
 function M.stop(w)
     w.target_x, w.target_y, w.axis_x, w.axis_y = nil, nil, nil, nil
 end
+local function collect(w,r)
+    r.taken=true
+    w.cargo=w.cargo+1
+    w.value=w.value+r.value
+end
+M.beacon_scan_seconds=1.15
 function M.step(w, dt)
     if w.outcome then return end
     local p = w.player
+    local previous_x,previous_y=p.x,p.y
     w.time = w.time+dt
     w.threat = clamp(w.time/150 + w.cargo*.045,0,1)
     w.shot = nil
@@ -94,8 +101,19 @@ function M.step(w, dt)
         move(p,w.target_x,w.target_y,w.speed,dt,w.ice_shelves)
     end
     for _,r in ipairs(w.resources) do
-        if not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
-            r.taken=true; w.cargo=w.cargo+1; w.value=w.value+r.value
+        if not r.story and not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
+            collect(w,r)
+        end
+    end
+    local beacon=w.beacon
+    if beacon and not beacon.taken then
+        local dx,dy=p.x-previous_x,p.y-previous_y
+        beacon.near=dist2(p,beacon)<=34^2
+        if beacon.near and w.cargo<M.capacity and dx*dx+dy*dy<=(w.speed*dt*.22)^2 then
+            beacon.scan=math.min(M.beacon_scan_seconds,(beacon.scan or 0)+dt)
+            if beacon.scan>=M.beacon_scan_seconds then collect(w,beacon) end
+        else
+            beacon.scan=0
         end
     end
     p.cooldown = math.max(0,p.cooldown-dt)

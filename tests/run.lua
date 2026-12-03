@@ -153,6 +153,14 @@ local function walk(x,y)
     for _=1,170 do exp.step(beacon_run,1/30) end
 end
 walk(point.x,255)
+exp.target(beacon_run,point.x,point.y)
+for _=1,math.floor((math.abs(point.y-255)-10)/(beacon_run.speed/30)) do exp.step(beacon_run,1/30) end
+assert(point.near and not point.taken and (point.scan or 0)==0)
+for _=1,14 do exp.step(beacon_run,1/30) end
+assert(point.scan>0 and not point.taken)
+exp.drive(beacon_run,0,point.y>255 and -1 or 1)
+exp.step(beacon_run,1/30)
+assert(point.scan==0 and not point.taken)
 walk(point.x,point.y)
 assert(point.taken and beacon_run.cargo>=2 and beacon_run.value>=22)
 walk(point.x,255)
