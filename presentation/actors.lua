@@ -38,9 +38,12 @@ function M.rasterize(kind)
             arm(24,47,52,55,10),arm(35,68,46,74,5),arm(65,60,74,67,4)}
         o=material({.13,.19,.23},{.53,.61,.66},{.39,.78,.76},3,118)
     elseif kind=="suit" then
-        shape={ell(48,31,14,15),ell(48,54,17,22),arm(31,48,27,64,7),arm(65,49,69,61,7),
-            arm(40,67,39,83,7),arm(55,67,56,81,7)}
-        o=material({.30,.27,.20},{.91,.80,.59},{.86,.94,.96},3,73)
+        shape={ell(38,47,13,22,.20),ell(55,27,13,15),ell(50,49,15,20,.17),
+            arm(38,43,32,55,7),arm(32,55,42,61,5),arm(61,42,65,56,7),
+            arm(65,56,75,56,5),arm(45,63,38,77,7),arm(38,77,34,84,6),
+            arm(54,63,61,75,7),arm(61,75,62,83,6),ell(38,86,9,5),ell(66,86,10,5)}
+        o=material({.12,.16,.19},{.69,.75,.73},{.82,.91,.93},2,73)
+        o.rim_strength=.45
     else
         shape={ell(48,49,18,24),ell(49,33,13,12),ell(46,66,14,16)}
         for side=-1,1,2 do
@@ -69,8 +72,16 @@ function M.rasterize(kind)
                     end
                     if (x-78)^2+(y-51)^2<3.3 then r,g,b=199,207,167 end
                 elseif kind=="suit" then
-                    if ((x-48)/10)^2+((y-28)/7)^2<1 then r,g,b=54+x%4*3,128+math.floor(x/4),177 end
-                    if math.abs(x-48)<3 and y>44 and y<57 then r,g,b=88,195,198 end
+                    if x<43 and y>36 and y<62 then
+                        r,g,b=math.floor(r*.50),math.floor(g*.64),math.floor(b*.69)
+                    end
+                    if ((x-59)/8.5)^2+((y-26+(x-59)*.10)/6.7)^2<1 then
+                        r,g,b=27+math.floor((x-51)*2),53+math.floor((x-51)*3),72+math.floor((x-51)*4)
+                        if y<24 then r,g,b=70,140,163 end
+                    end
+                    if (x-38)^2+(y-44)^2<8 or (x-65)^2+(y-43)^2<5 then r,g,b=103,208,210 end
+                    if x>45 and x<58 and y>=57 and y<=60 then r,g,b=164,115,63 end
+                    if y>=80 then r,g,b=math.floor(r*.66),math.floor(g*.64),math.floor(b*.61) end
                 elseif (x-42)^2+(y-28)^2<6 or (x-54)^2+(y-28)^2<6 then r,g,b=217,97,46 end
             end
             out[#out+1]=string.char(r,g,b,a)
