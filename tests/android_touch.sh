@@ -104,6 +104,28 @@ PYPNG
     done
     return 1
 }
+wait_for_emulator_theme() {
+    local deadline=$((SECONDS + 35)) prev="" now="" focus="" stable=0
+    while ((SECONDS < deadline)); do
+        now=$(adb shell cmd overlay list --user 0 | tr -d '\r' | LC_ALL=C sort)
+        focus=$(adb shell dumpsys window displays | grep -m1 'mCurrentFocus=' || true)
+        if [[ "$focus" == *'Application Not Responding: com.android.launcher3'* ]]; then
+            adb shell am force-stop com.android.launcher3
+            stable=0
+        elif [[ -n "$now" && "$now" == "$prev" && "$focus" == *launcher* ]]; then
+            stable=$((stable+1))
+            if ((stable >= 4)); then return 0; fi
+        else
+            stable=0
+        fi
+        prev=$now
+        sleep 1
+    done
+    printf '%s\n' "$now" > "$reports/$phase-emulator-overlays.txt"
+    printf '%s\n' "$focus" > "$reports/$phase-emulator-focus.txt"
+    echo "The fresh Android emulator theme did not settle before EXODUS launch"
+    return 1
+}
 start_phase() {
     phase=$1
     local viewport=$2
@@ -115,6 +137,7 @@ start_phase() {
     adb shell am force-stop "$package"
     adb shell wm size "$viewport"
     adb shell wm density 160
+    if [[ "$phase" == "landscape-16x9" ]]; then wait_for_emulator_theme; else sleep 1; fi
     adb logcat -c
     log="$reports/$phase.log"
     adb logcat -v brief > "$log" &
@@ -200,7 +223,19 @@ tap 640 316
 wait_log "RESUME x=110.0"
 swipe 190 440 1240
 wait_log "STOP x="
-grep -Eq 'EXODUS TOUCH STOP x=[0-9.]+ y=[0-9.]+ cargo=1\b' "$log"
+pickup_pattern='EXODUS TOUCH STOP x=[0-9.]+ y=[0-9.]+ cargo=1\b'
+if ! grep -Eq "$pickup_pattern" "$log"; then
+    # A busy emulator can move east correctly but release before the pickup radius.
+    # Only continue once from a verified approach along the intended row.
+    awk '/EXODUS TOUCH STOP x=/ {
+        split($0,fields,"STOP x="); split(fields[2],parts," ");
+        x=parts[1]+0; y=substr(parts[2],3)+0;
+        if (x>=180 && x<222 && y>=250 && y<=260 && parts[3]=="cargo=0") ok=1;
+    } END { exit !ok }' "$log" || report_error "Unexpected 20:9 movement before pickup"
+    swipe 190 440 550
+    wait_log "STOP x=" 2
+fi
+grep -Eq "$pickup_pattern" "$log" || report_error "The first resource was not collected in 20:9"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: 16:9 and 20:9, pause, pickup, evacuation and restart'

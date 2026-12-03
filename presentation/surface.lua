@@ -6,6 +6,7 @@ local camera = require "presentation.camera"
 local landmarks = require "presentation.landmarks"
 local tall_tree = require "presentation.canopy"
 local outcrops = require "presentation.outcrops"
+local understory = require "presentation.understory"
 local M = { width = 560, height = 255 }
 local floor, min, max, abs, sin, sqrt = math.floor, math.min, math.max, math.abs, math.sin, math.sqrt
 local function unit(x) return max(0, min(1, x)) end
@@ -58,7 +59,7 @@ local function stamp(p,sprite,sw,sh,cx,base,size,tint,mirror,depth,light)
                     if a>0 then
                         -- Cool distance haze and warmer lit crowns keep the trail readable.
                         local crown=unit((.76-dy/size)*1.6)*light
-                        local haze=(1-depth)*.24
+                        local haze=(1-depth)^2*.33
                         blend(p,y*M.width+x+1,lerp(r*tint+crown*25,48,haze),
                             lerp(g*tint+crown*20,68,haze),
                             lerp(b*tint+crown*9,67,haze),a/255)
@@ -105,9 +106,11 @@ function M.rasterize(w, checkpoint)
             local shaft=unit(1-abs(x*.64+y-232)/105)*unit((leaf-.31)*1.6)
             local edge=unit((abs(y-125)-40)/110)
             local distance=1-fy/14
-            local haze=distance*distance*(1-path*.54)
+            local haze=distance*distance*(1-path*.32)
             local clearing=unit(1-abs(x*.57+y-240)/92)*(.45+.55*path)
-            local shade=grade*220+grain+(relief-.5)*53+unit((leaf-.46)*2)*12-edge*8
+            local canopy_shade=unit((leaf-.52)*4)*unit((rut-15)/68)
+            local stain=unit((.46-leaf)*2.8)*unit((rut-23)/36)
+            local shade=grade*220+grain+(relief-.5)*53+stain*15-canopy_shade*19-edge*8
             local glint=pebble>.988 and 12 or 0
             local vignette=1-(((x-285)/385)^2+((y-124)/240)^2)*.37
             local r=lerp(lerp(33,76,path),25,flood)
@@ -117,9 +120,9 @@ function M.rasterize(w, checkpoint)
             local moss=unit((leaf+.31*relief-.56)*5)*unit((rut-15)/45)*(1-flood*.7)
             local stone_dust=unit((relief-.45)*4)*unit(1-abs(rut-22)/14)
             r,g,b=r+moss*11+stone_dust*19,g+moss*18+stone_dust*12,b-moss*4+stone_dust*5
-            pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*35+clearing*10+haze*3)*vignette),
-                channel((g+shade+glint+shaft*23+clearing*8+haze*8)*vignette),
-                channel((b+shade+glint+shaft*11+clearing*4+haze*13)*vignette),255)
+            pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*38+clearing*13+haze*7)*vignette),
+                channel((g+shade+glint+shaft*25+clearing*9+haze*16)*vignette),
+                channel((b+shade+glint+shaft*11+clearing*4+haze*22)*vignette),255)
         end
     end
     -- Scatter small stones into the same opaque ground.
@@ -149,6 +152,8 @@ function M.rasterize(w, checkpoint)
             if kind=="tree" then samples[kind..i]=tall_tree.rasterize(n,checkpoint)
             else samples[kind..i]=nature.rasterize(kind,n,96,96,{palette="forest"}) end
         end
+        checkpoint()
+        samples["rosette"..i]=understory.rasterize(n,i==3)
     end
     local props={}
     for i=1,372 do
@@ -162,10 +167,39 @@ function M.rasterize(w, checkpoint)
         local at_ruin=arch_x and abs(x-arch_x)<57 and y>arch_y-68 and y<arch_y+13
         local in_water=((x-basin_x)/101)^2+((y-basin_y+14)/47)^2<1
         if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and clear_ground(w,x,y,size*.8) then
-            props[#props+1]={x=x,y=y,kind=kind,size=size,sample=rng:integer(1,3),
-                tint=rng:float(kind=="tree" and .57 or .34,kind=="tree" and .90 or .72),mirror=i%2==0,depth=depth,
-                light=unit(1-abs(x*.57+y-240)/108)}
+            local sample=rng:integer(1,3)
+            local tint=rng:float(kind=="tree" and .57 or .34,kind=="tree" and .90 or .72)
+            -- Small growth collects under denser canopy, rather than dotting the whole ground.
+            if kind~="fern" or canopy(x*17/M.width,y*9/M.height)>.49 then
+                props[#props+1]={x=x,y=y,kind=kind,size=size,sample=sample,tint=tint,mirror=i%2==0,depth=depth,
+                    light=unit(1-abs(x*.57+y-240)/108)}
+            end
         end
+    end
+    -- Near clumps frame clearings. Size and density drop towards the distant edge.
+    local grass_rng=rng:fork("eridan.understory")
+    local function fringe(x,y,size)
+        if x<4 or x>=M.width-4 or y<4 or y>=M.height-1 then return end
+        local at_ruin=arch_x and abs(x-arch_x)<63 and y>arch_y-65 and y<arch_y+18
+        local in_water=((x-basin_x)/100)^2+((y-basin_y+14)/52)^2<1
+        if at_ruin or in_water or abs(y-trail_y[x])<29+size*.22 or not clear_ground(w,x,y,size*1.12) then return end
+        local depth=unit((y-10)/(M.height-20))
+        props[#props+1]={x=x,y=y,kind="rosette",size=size,sample=grass_rng:integer(1,3),
+            tint=grass_rng:float(.75,1.01),mirror=grass_rng:integer(0,1)==1,depth=depth,
+            light=unit(1-abs(x*.57+y-240)/114)}
+    end
+    for i=1,26 do
+        if i%7==1 then checkpoint() end
+        local x=grass_rng:integer(18,M.width-19)
+        local y=grass_rng:integer(30,M.height-12)
+        local size=floor(grass_rng:integer(27,63)*(.52+.60*y/M.height))
+        fringe(x,y,size)
+        fringe(x+grass_rng:integer(-21,21),y+grass_rng:integer(-8,10),floor(size*.70))
+    end
+    for _,a in ipairs({{65,202},{108,216},{151,242},{181,229},{246,217},{286,242},{320,235},{388,220},{473,198}}) do
+        local x,y=a[1]+grass_rng:integer(-8,8),a[2]+grass_rng:integer(-6,6)
+        fringe(x,y,grass_rng:integer(49,70))
+        fringe(x+21,y+5,grass_rng:integer(28,45))
     end
     -- Two fixed bands frame the map; only place tall foreground silhouettes
     -- outside the evacuation corridor, points of interest and visible pickups.
