@@ -34,6 +34,7 @@ report_error() {
     echo "$phase: $*"
     adb exec-out screencap -p > "$reports/$phase-error.png"
     grep -E 'EXODUS|ERROR:(SCRIPT|GUI|CRASH)' "$log" | tail -n 80 || true
+    adb shell dumpsys window displays > "$reports/$phase-window.txt" || true
     return 1
 }
 wait_log() {
@@ -41,7 +42,8 @@ wait_log() {
 }
 focused_game() {
     local windows focus
-    windows=$(adb shell dumpsys window windows) || return 1
+    # Android 35 reports mCurrentFocus on its display dump, not its window list.
+    windows=$(adb shell dumpsys window displays) || return 1
     focus=$(grep -E 'mCurrentFocus[[:space:]]*=' <<< "$windows") || return 1
     [[ "$focus" == *"$package/"* ]]
 }
