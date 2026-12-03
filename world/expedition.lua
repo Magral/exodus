@@ -49,6 +49,14 @@ function M.new(seed,planet)
         w.ice_shelves=navigation.ice(seed,M.width,M.height)
         for i=2,#w.resources do navigation.clear_spawn(w.ice_shelves,w.resources[i],M.ship_y) end
         for _,enemy in ipairs(w.enemies) do navigation.clear_spawn(w.ice_shelves,enemy,M.ship_y) end
+        -- Exposed mineral veins are recognisable from the terrain, not random forest cargo.
+        -- The guaranteed shallow vein remains on the route; richer veins reuse seeded locations.
+        local veins=rng:fork("exodus.ice.veins.v1")
+        for i=1,3 do
+            local r=w.resources[i]
+            r.kind,r.vein=1,veins:float(-.60,.60)
+            r.value=i==1 and 8 or veins:integer(10,14)
+        end
     end
     return w
 end
