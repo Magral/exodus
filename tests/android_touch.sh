@@ -53,15 +53,34 @@ launch_game() {
     adb shell am start -W -n "$activity" || return 1
     wait_log "$phase_ready" "$((next+1))" 50
 }
+game_failed_or_started() {
+    grep -Eq 'EXODUS TOUCH MAP|ERROR:(SCRIPT|GUI|RESOURCE|GAMESYS|CRASH)|Fatal signal|FATAL EXCEPTION|ANR in org[.]magral[.]exodus[.]smoke' "$log"
+}
+recover_launcher_anr() {
+    # Only the disposable API 35 launcher is behind this dialog, not the game.
+    [[ "$startup_recovered" == "false" ]] || return 1
+    ! game_failed_or_started || return 1
+    local windows
+    windows=$(adb shell dumpsys window displays) || return 1
+    grep -Fq 'Application Not Responding: com.android.launcher3}' <<< "$windows" || return 1
+    local focused_app
+    focused_app=$(grep -F "mFocusedApp=" <<< "$windows") || return 1
+    [[ "$focused_app" == *" $package/"* ]] || return 1
+    printf '%s\n' "$windows" > "$reports/$phase-launcher-anr-window.txt"
+    adb exec-out screencap -p > "$reports/$phase-launcher-anr.png" || return 1
+    startup_recovered=true
+    echo "$phase: closing the unresponsive emulator launcher before the first map action"
+    adb shell am force-stop com.android.launcher3 || return 1
+}
 recover_late_emulator_overlay() {
     # The fresh API 35 image can apply the Pixel 6 overlay after reporting boot complete.
     # Recover once before a successful map action, not after a crash or during gameplay.
-    [[ "$overlay_recovered" == "false" ]] || return 1
+    [[ "$startup_recovered" == "false" ]] || return 1
     ! adb shell pidof "$package" >/dev/null 2>&1 || return 1
     grep -Fq "onHandleForceStop: [$package]" "$log" || return 1
     grep -Fq '/product/overlay/EmulationPixel6/EmulationPixel6Overlay.apk' "$log" || return 1
-    ! grep -Eq 'EXODUS TOUCH MAP|ERROR:(SCRIPT|GUI|RESOURCE|GAMESYS|CRASH)|Fatal signal|FATAL EXCEPTION|ANR in org[.]magral[.]exodus[.]smoke' "$log" || return 1
-    overlay_recovered=true
+    ! game_failed_or_started || return 1
+    startup_recovered=true
     echo "$phase: Android applied the device overlay during startup; relaunching once"
     launch_game
 }
@@ -91,7 +110,7 @@ start_phase() {
     device_w=$3
     device_h=$4
     phase_ready=$5
-    overlay_recovered=false
+    startup_recovered=false
     stop_log
     adb shell am force-stop "$package"
     adb shell wm size "$viewport"
@@ -102,7 +121,7 @@ start_phase() {
     log_pid=$!
     launch_game
     if ! capture_ship "$device_w" "$device_h"; then
-        recover_late_emulator_overlay && capture_ship "$device_w" "$device_h" ||
+        { recover_launcher_anr || recover_late_emulator_overlay; } && capture_ship "$device_w" "$device_h" ||
             report_error "Expected focused EXODUS window at ${device_w}x${device_h}"
     fi
 }
@@ -129,7 +148,7 @@ swipe() {
 land() {
     if focused_game; then tap 640 225; fi
     if ! wait_marker "MAP" 1 9; then
-        if recover_late_emulator_overlay; then
+        if recover_launcher_anr || recover_late_emulator_overlay; then
             capture_ship "$device_w" "$device_h" || report_error "EXODUS did not regain focus"
             tap 640 225
         fi
