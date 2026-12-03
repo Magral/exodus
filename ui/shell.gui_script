@@ -174,11 +174,18 @@ end
 local function refresh(self)
     local w=self.world
     position(self.player,w.player)
+    gui.set_position(self.player_shadow,v(ox+w.player.x+3,oy+w.player.y-9))
     for i,r in ipairs(w.resources) do
         local nodes=self.resources[i]
         gui.set_enabled(nodes[1],not r.taken); gui.set_enabled(nodes[2],not r.taken)
     end
-    for i,e in ipairs(w.enemies) do position(self.enemies[i],e); gui.set_enabled(self.enemies[i],e.hp>0) end
+    for i,e in ipairs(w.enemies) do
+        local nodes=self.enemies[i]
+        position(nodes.sprite,e)
+        gui.set_position(nodes.shadow,v(ox+e.x+3,oy+e.y-5))
+        gui.set_enabled(nodes.sprite,e.hp>0)
+        gui.set_enabled(nodes.shadow,e.hp>0)
+    end
     local hud=self.hud
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
     update_meter(hud.shield,w.player.shield,expedition.max_shield)
@@ -203,7 +210,8 @@ local function artwork(self,texture,x,y,w,h,tint)
     return node
 end
 
-local actor_ids={"ship","suit","fauna"}
+local cargo_ids={"cargo_mineral","cargo_metal","cargo_flora"}
+local actor_ids={"ship","suit","fauna","ground_shadow",cargo_ids[1],cargo_ids[2],cargo_ids[3]}
 local function prepare_art(self,payload)
     self.art_actors=self.art_actors or {}
     for _,id in ipairs(actor_ids) do
@@ -225,23 +233,28 @@ draw_world=function(self)
     -- Terrain and static vegetation use one draw node, independent of the actor layer.
     artwork(self,"eridan_surface",ox+expedition.width/2,oy+expedition.height/2,expedition.width,expedition.height)
     local s=self.world.ship
-    local radius=disc(self,88,color(.16,.42,.42,.27))
+    local radius=disc(self,88,color(.29,.64,.64,.30))
     gui.set_position(radius,v(ox+s.x,oy+s.y))
-    local cast=disc(self,57,color(.025,.055,.05,.6))
-    gui.set_position(cast,v(ox+s.x+14,oy+s.y-6))
-    gui.set_scale(cast,vmath.vector3(1.45,.52,1))
+    gui.set_inner_radius(radius,42)
+    artwork(self,"ground_shadow",ox+s.x+12,oy+s.y-8,100,35)
     artwork(self,"ship",ox+s.x,oy+s.y+8,112,101)
     text(self,ox+s.x,oy+s.y+62,"Корабль",.65)
     for i,r in ipairs(self.world.resources) do
         local c=r.kind==1 and color(.37,.84,.83) or r.kind==2 and color(.80,.65,.29) or color(.48,.75,.32)
-        local halo=disc(self,27,vmath.vector4(c.x,c.y,c.z,.27))
+        local halo=disc(self,22,vmath.vector4(c.x,c.y,c.z,.40))
         gui.set_position(halo,v(ox+r.x,oy+r.y))
-        local n=rect(self,ox+r.x,oy+r.y,9,13,c)
-        gui.set_rotation(n,vmath.vector3(0,0,23+i%4*18)); self.resources[i]={n,halo}
+        gui.set_inner_radius(halo,10)
+        local n=artwork(self,cargo_ids[r.kind],ox+r.x,oy+r.y,33,33)
+        gui.set_rotation(n,vmath.vector3(0,0,(i%3-1)*13))
+        self.resources[i]={n,halo}
     end
     for i,e in ipairs(self.world.enemies) do
-        self.enemies[i]=artwork(self,"fauna",ox+e.x,oy+e.y,37+i%3*3,33+i%3*3)
+        self.enemies[i]={
+            shadow=artwork(self,"ground_shadow",ox+e.x+3,oy+e.y-5,33,15),
+            sprite=artwork(self,"fauna",ox+e.x,oy+e.y,37+i%3*3,33+i%3*3)
+        }
     end
+    self.player_shadow=artwork(self,"ground_shadow",0,0,33,13)
     self.player=artwork(self,"suit",0,0,40,44)
     self.shot=rect(self,0,0,32,32,color(.99,.75,.28,.8))
     create_hud(self)
