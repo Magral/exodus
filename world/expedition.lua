@@ -57,6 +57,12 @@ function M.new(seed,planet)
             r.kind,r.vein=1,veins:float(-.60,.60)
             r.value=i==1 and 8 or veins:integer(10,14)
         end
+        -- A side objective: the two lanes between shelf columns stay open.
+        local beacon=rng:fork("exodus.ice.beacon.v1")
+        w.beacon={x=beacon:integer(0,1)==0 and 448 or 672,
+            y=M.ship_y+(beacon:integer(0,1)==0 and -122 or 122),
+            value=14,kind=2,story="beacon"}
+        w.resources[#w.resources+1]=w.beacon
     end
     return w
 end
