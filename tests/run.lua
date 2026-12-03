@@ -92,7 +92,7 @@ for i=1,90 do e.step(cold,1/30) end
 assert(cold.cargo==1)
 e.target(cold,e.ship_x,e.ship_y)
 for i=1,150 do e.step(cold,1/30) end
-assert(cold.outcome=="extracted" and e.reward(cold)==6)
+assert(cold.outcome=="extracted" and e.reward(cold)==8)
 local release_check=require "core.release_check"
 local function reported(code, item)
     local result, version, requests
@@ -119,6 +119,9 @@ assert(exp.new(7).ice_shelves==nil)
 for _,seed in ipairs({1,7,1636322549}) do
     local w=exp.new(seed,ice)
     assert(#w.ice_shelves==10)
+    for i=1,3 do assert(w.resources[i].vein and w.resources[i].kind==1) end
+    assert(w.resources[1].value==8 and w.resources[2].value>=10 and w.resources[2].value<=14)
+    assert(exp.new(seed,ice).resources[2].vein==w.resources[2].vein)
     for _,r in ipairs(w.resources) do assert(not nav.blocked(w.ice_shelves,r.x,r.y,nav.padding)) end
     for _,enemy in ipairs(w.enemies) do assert(not nav.blocked(w.ice_shelves,enemy.x,enemy.y,nav.padding)) end
     for x=100,1100 do assert(not nav.blocked(w.ice_shelves,x,255,24)) end
@@ -127,7 +130,7 @@ for _,seed in ipairs({1,7,1636322549}) do
     assert(w.cargo==1)
     exp.target(w,110,255)
     for _=1,120 do exp.step(w,1/30) end
-    assert(w.outcome=="extracted" and exp.reward(w)==6)
+    assert(w.outcome=="extracted" and exp.reward(w)==8)
 end
 local w=exp.new(7,ice)
 local p=w.player

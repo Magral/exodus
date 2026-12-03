@@ -21,6 +21,12 @@ function M.rasterize(world,width,height,checkpoint)
     for _,s in ipairs(world.ice_shelves or {}) do
         shelves[#shelves+1]={x=s.x*width/1120,y=height-s.y*height/510,r=s.r*width/1120}
     end
+    local veins={}
+    for _,resource in ipairs(world.resources or {}) do
+        if resource.vein then
+            veins[#veins+1]={x=resource.x*width/1120,y=height-resource.y*height/510,slope=resource.vein}
+        end
+    end
     local pixels={}
     for y=0,height-1 do
         if y%5==0 then checkpoint() end
@@ -60,6 +66,15 @@ function M.rasterize(world,width,height,checkpoint)
                     r,g,b=mix(r,43+glint,hard),mix(g,108+glint,hard),mix(b,151+glint,hard)
                 elseif d<(s.r+2)^2 then
                     r,g,b=r+28,g+31,b+29
+                end
+            end
+            for _,vein in ipairs(veins) do
+                local dx=x-vein.x
+                if abs(dx)<22 then
+                    local dy=y-vein.y-dx*vein.slope-sin(dx*.34)*1.8
+                    local seam=unit(1-abs(dx)/22)*unit(1-abs(dy)/4)
+                    local glint=seam*(.72+.28*sin(dx*1.6+y*.65))
+                    r,g,b=mix(r,38,seam*.79)+glint*37,mix(g,124,seam*.56)+glint*63,mix(b,157,seam*.5)+glint*48
                 end
             end
             pixels[#pixels+1]=rgb(r*vignette,g*vignette,b*vignette)

@@ -257,9 +257,15 @@ wait_log "STOP x=" 3
 awk '/planet=1:2 biome=frozen/{ice=1} ice && /EXODUS TOUCH STOP x=.* cargo=1$/ { found=1 } END { exit !found }' "$log" ||
     report_error "The first resource on Eridan II was not collected"
 adb exec-out screencap -p > "$reports/$phase-ice-pickup.png"
+# Return along the cleared corridor and recover the frozen world's different reward.
+swipe 340 90 1320
+wait_log "SETTLEMENT outcome=extracted reward=8" 1 25
+adb exec-out screencap -p > "$reports/$phase-ice-extracted.png"
+tap 640 220
+wait_log "SAVED credits=14 expeditions=2"
 finish_probe
 
-start_phase landscape-20x9 720x1600 1600 720 "READY credits=6 expeditions=2"
+start_phase landscape-20x9 720x1600 1600 720 "READY credits=14 expeditions=2"
 land
 tap 1108 80
 wait_log "PAUSE x=110.0"
