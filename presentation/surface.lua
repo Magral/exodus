@@ -133,7 +133,7 @@ function M.rasterize(w, checkpoint)
         shade_ellipse(pixels,x,y,rx,ry,r,g,b,alpha)
     end
     checkpoint()
-    landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
+    local water=landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
     checkpoint()
     if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng) end
     local samples={}
@@ -189,6 +189,6 @@ function M.rasterize(w, checkpoint)
         if i%18==1 then checkpoint() end
         stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror,p.depth,p.light)
     end
-    return camera.warp(pixels,M.width,M.height,checkpoint)
+    return camera.warp(pixels,M.width,M.height,checkpoint),water
 end
 return M

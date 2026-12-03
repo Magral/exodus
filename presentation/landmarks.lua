@@ -159,5 +159,6 @@ function M.basin(paint,ellipse,x,y,rng,checkpoint)
         local ty=y+rng:integer(-3,12)
         ellipse(tx,ty,rng:integer(1,6),rng:float(.6,2.1),165,209,196,rng:float(.14,.49))
     end
+    return {flow=flow,lip=upper,pool=y}
 end
 return M
