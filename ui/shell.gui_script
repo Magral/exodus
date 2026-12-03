@@ -298,11 +298,17 @@ local function create_hud(self)
         ice_remaining=#ice_marks
         probe(self,"ICE RADAR veins=%d hazards=%d",ice_remaining,#self.world.ice_shelves)
     end
+    local beacon_mark
+    if self.world.beacon then
+        beacon_mark=rect(self,0,0,6,6,AMBER)
+        map_position(beacon_mark,self.world.beacon)
+        probe(self,"ICE BEACON x=%d y=%d",self.world.beacon.x,self.world.beacon.y)
+    end
     local station=rect(self,0,0,7,7,GREEN)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
-        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption}
+        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
     rect(self,1108,98,156,1,color(.25,.45,.47,.70))
@@ -404,6 +410,7 @@ local function refresh(self,dt)
             end
         end
     end
+    if hud.beacon_mark then gui.set_enabled(hud.beacon_mark,not w.beacon.taken) end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
     update_meter(hud.shield,w.player.shield,expedition.max_shield)
     readout(hud.cargo,string.format("Груз  %d/%d",w.cargo,expedition.capacity))
@@ -413,7 +420,7 @@ local function refresh(self,dt)
     if w.extraction>0 then
         readout(hud.extraction,string.format("Эвакуация  %d%%",math.min(100,math.floor(w.extraction/w.extract_time*100))))
     elseif w.cargo>0 then
-        readout(hud.extraction,"К кораблю")
+        readout(hud.extraction,w.beacon and w.beacon.taken and "Данные · к кораблю" or "К кораблю")
     else
         readout(hud.extraction,hud.ice_marks and "Соберите кристаллы" or "Соберите груз")
     end
@@ -478,12 +485,27 @@ draw_world=function(self)
     place(artwork(self,"ship",0,0,112,101),sx,sy,ss,0,8)
     text(self,sx,sy+62*ss,"Корабль",.65)
     for i,r in ipairs(self.world.resources) do
+        if r.story=="beacon" then
+            local x,y,scale=ground(r)
+            place(artwork(self,"ground_shadow",0,0,50,24),x,y,scale,3,-7)
+            place(rect(self,0,0,19,23,color(.13,.22,.29)),x,y,scale,0,6)
+            place(rect(self,0,0,7,43,color(.41,.57,.60)),x,y,scale,0,18)
+            place(rect(self,0,0,20,7,color(.23,.30,.34)),x,y,scale,0,38)
+            place(text(self,0,0,"Маяк",.52,AMBER),x,y,scale*.52,0,58)
+        end
         local c=r.kind==1 and color(.37,.84,.83) or r.kind==2 and color(.80,.65,.29) or color(.48,.75,.32)
         local x,y,scale=ground(r)
         local halo=disc(self,22,vmath.vector4(c.x,c.y,c.z,.40))
         place(halo,x,y,scale)
         gui.set_inner_radius(halo,10)
-        local n=artwork(self,cargo_ids[r.kind],0,0,33,33)
+        local n
+        if r.story=="beacon" then
+            n=disc(self,9,AMBER)
+            place(halo,x,y,scale,0,40)
+            y=y+40*scale
+        else
+            n=artwork(self,cargo_ids[r.kind],0,0,33,33)
+        end
         place(n,x,y,scale)
         gui.set_rotation(n,vmath.vector3(0,0,(i%3-1)*13))
         self.resources[i]={n,halo}
@@ -504,7 +526,7 @@ draw_world=function(self)
     end
     gui.set_scale(self.view_root,vmath.vector3(viewport.zoom,viewport.zoom,1))
     create_hud(self)
-    local hint=self.world.ice_shelves and "На радаре: ромбы — жилы · пятна — провалы" or "Удерживайте и ведите палец"
+    local hint=self.world.ice_shelves and "Радар: ромбы — жилы · пятна — провалы · жёлтый — маяк" or "Удерживайте и ведите палец"
     text(self,555,80,hint,.57,MUTED)
     self.stick_base=disc(self,joystick.radius*2,color(.065,.13,.17,.72))
     self.stick_thumb=disc(self,35,color(.51,.76,.76,.8))
@@ -576,6 +598,9 @@ settle=function(self)
     probe(self,"SETTLEMENT outcome=%s reward=%d",w.outcome,reward)
     text(self,640,440,"Найдено ресурсов: "..w.cargo,1.1)
     text(self,640,390,"Кредиты за доставку: "..reward,1.1)
+    if w.outcome=="extracted" and w.beacon and w.beacon.taken then
+        text(self,640,351,"Данные маяка на борту",.80,AMBER)
+    end
     self.notice=text(self,640,320,"",.8)
     local candidate=profile.copy(self.profile)
     candidate.credits=math.min(2147483646,candidate.credits+reward)

@@ -141,6 +141,23 @@ for _,seed in ipairs({1,7,1636322549}) do
     for _=1,120 do exp.step(w,1/30) end
     assert(w.outcome=="extracted" and exp.reward(w)==8)
 end
+local beacon_run=exp.new(1636322549,ice)
+local point=beacon_run.beacon
+assert(point.value==14 and not exp.new(7).beacon)
+assert(exp.new(1636322549,ice).beacon.x==point.x)
+for y=math.min(point.y,255),math.max(point.y,255) do
+    assert(not nav.blocked(beacon_run.ice_shelves,point.x,y,nav.padding))
+end
+local function walk(x,y)
+    exp.target(beacon_run,x,y)
+    for _=1,170 do exp.step(beacon_run,1/30) end
+end
+walk(point.x,255)
+walk(point.x,point.y)
+assert(point.taken and beacon_run.cargo>=2 and beacon_run.value>=22)
+walk(point.x,255)
+walk(exp.ship_x,exp.ship_y)
+assert(beacon_run.outcome=="extracted" and exp.reward(beacon_run)>=22)
 local w=exp.new(7,ice)
 local p=w.player
 local s=w.ice_shelves[3]
