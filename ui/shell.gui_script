@@ -444,7 +444,8 @@ draw_world=function(self)
     end
     gui.set_scale(self.view_root,vmath.vector3(viewport.zoom,viewport.zoom,1))
     create_hud(self)
-    text(self,555,80,"Удерживайте и ведите палец",.57,MUTED)
+    local hint=self.world.ice_shelves and "Ведите палец · обходите ледяные провалы" or "Удерживайте и ведите палец"
+    text(self,555,80,hint,.57,MUTED)
     self.stick_base=disc(self,joystick.radius*2,color(.065,.13,.17,.72))
     self.stick_thumb=disc(self,35,color(.51,.76,.76,.8))
     gui.set_enabled(self.stick_base,false)

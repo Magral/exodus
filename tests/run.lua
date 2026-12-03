@@ -112,4 +112,33 @@ assert(status=="available" and version=="1.10.0")
 assert(reported(200,{draft=false,prerelease=false,tag_name="v1.9.9"})=="current")
 assert(reported(200,{draft=false,prerelease=true,tag_name="v2.0.0-rc.1"})=="invalid")
 assert(reported(404)=="unpublished" and reported(0)=="network")
+local exp=require "world.expedition"
+local nav=require "world.sector_navigation"
+local ice={biome="frozen",gravity=.75,pressure=.23}
+assert(exp.new(7).ice_shelves==nil)
+for _,seed in ipairs({1,7,1636322549}) do
+    local w=exp.new(seed,ice)
+    assert(#w.ice_shelves==10)
+    for _,r in ipairs(w.resources) do assert(not nav.blocked(w.ice_shelves,r.x,r.y,nav.padding)) end
+    for _,enemy in ipairs(w.enemies) do assert(not nav.blocked(w.ice_shelves,enemy.x,enemy.y,nav.padding)) end
+    for x=100,1100 do assert(not nav.blocked(w.ice_shelves,x,255,24)) end
+    exp.target(w,245,255)
+    for _=1,70 do exp.step(w,1/30) end
+    assert(w.cargo==1)
+    exp.target(w,110,255)
+    for _=1,120 do exp.step(w,1/30) end
+    assert(w.outcome=="extracted" and exp.reward(w)==6)
+end
+local w=exp.new(7,ice)
+local p=w.player
+local s=w.ice_shelves[3]
+p.x,p.y=s.x,s.y+s.r+20
+exp.drive(w,0,-1)
+for _=1,30 do exp.step(w,1/30) end
+assert(p.y>s.y+s.r and p.y<s.y+s.r+12)
+exp.drive(w,1,0)
+for _=1,30 do exp.step(w,1/30) end
+assert(p.x>s.x+s.r)
+
+
 print("EXODUS: Lua regression OK")

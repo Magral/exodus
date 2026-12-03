@@ -251,6 +251,12 @@ grep -Eq 'EXODUS TOUCH LANDED seed=[0-9]+ planet=1:2 biome=frozen' "$log" ||
     report_error "Second landing was not on the frozen Eridan II"
 sleep 1
 adb exec-out screencap -p > "$reports/$phase-ice-expedition.png"
+# Exercise the guaranteed route after the terrain changed, not just its start screen.
+swipe 190 440 1240
+wait_log "STOP x=" 3
+awk '/planet=1:2 biome=frozen/{ice=1} ice && /EXODUS TOUCH STOP x=.* cargo=1$/ { found=1 } END { exit !found }' "$log" ||
+    report_error "The first resource on Eridan II was not collected"
+adb exec-out screencap -p > "$reports/$phase-ice-pickup.png"
 finish_probe
 
 start_phase landscape-20x9 720x1600 1600 720 "READY credits=6 expeditions=2"
