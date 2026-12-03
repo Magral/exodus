@@ -70,4 +70,14 @@ local same_x,same_y=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,0)
 assert(cx==same_x and cy==same_y)
 local next_x=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,1/60)
 assert(next_x>cx and next_x<e.width-h_w)
+local genesis=require "world.genesis"
+local a,b=genesis.catalog(4322),genesis.catalog(4322)
+assert(#a==3 and #a[1].planets==4)
+for i,system in ipairs(a) do
+    for j,item in ipairs(system.planets) do
+        assert(item.seed==b[i].planets[j].seed and item.biome==b[i].planets[j].biome)
+        assert(item.landable==(i==1 and j==4))
+    end
+end
+assert(genesis.expedition_seed(4322,a[1].planets[4],1)==75556465)
 print("EXODUS: Lua regression OK")

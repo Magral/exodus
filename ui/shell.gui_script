@@ -3,7 +3,7 @@ local clock = require "core.clock"
 local profile = require "persistence.profile"
 local storage = require "persistence.storage"
 local expedition = require "world.expedition"
-local random = require "visual_core.random"
+local genesis = require "world.genesis"
 local joystick = require "ui.joystick"
 local dynamic = require "visual_core.dynamic_texture"
 local surface = require "presentation.surface"
@@ -71,16 +71,58 @@ ship=function(self)
     text(self,640,348,"Вылазок: "..self.profile.expeditions,.85)
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
 end
-map=function(self)
-    probe(self,"MAP")
+local function scan_row(self,x,y,w,label,selected,fn)
+    local fill=selected and color(.13,.31,.38) or color(.065,.13,.18)
+    local n=rect(self,x,y,w,42,fill)
+    if selected then rect(self,x-w*.5+2,y,4,42,color(.37,.73,.68)) end
+    text(self,x,y,label,.76)
+    self.buttons[#self.buttons+1]={node=n,fn=fn}
+end
+map=function(self,selected)
+    if not selected then probe(self,"MAP") end
+    local system=self.catalog[self.system_index]
+    local planet=system.planets[self.planet_index]
     frame(self,"КАРТА СИСТЕМЫ")
-    rect(self,640,420,520,180,color(.06,.12,.17))
-    text(self,640,460,"Эридан IV",1.45)
-    text(self,640,400,"Лесной биом · разведка",.9)
-    text(self,640,350,"В случае гибели найденный груз теряется",.85)
-    self.notice=text(self,640,295,"",.8)
-    button(self,810,200,270,"Высадиться",function() landing(self) end)
+    rect(self,190,420,216,360,color(.058,.109,.149))
+    rect(self,426,420,216,360,color(.058,.109,.149))
+    rect(self,875,420,646,360,color(.058,.109,.149))
+    text(self,190,563,"СИСТЕМЫ",.73,color(.57,.74,.77))
+    text(self,426,563,"ПЛАНЕТЫ",.73,color(.57,.74,.77))
+    for index,item in ipairs(self.catalog) do
+        scan_row(self,190,516-(index-1)*51,185,item.name,index==self.system_index,function()
+            self.system_index=index
+            self.planet_index=index==1 and 4 or 1
+            map(self,true)
+        end)
+    end
+    for index,item in ipairs(system.planets) do
+        scan_row(self,426,516-(index-1)*51,184,item.name,index==self.planet_index,function()
+            self.planet_index=index
+            map(self,true)
+        end)
+    end
+    local palette={
+        forest={.26,.57,.45}, arid={.66,.47,.29}, frozen={.41,.63,.77}, marsh={.35,.46,.39}
+    }
+    local t=palette[planet.biome]
+    local halo=disc(self,175,color(t[1],t[2],t[3],.22)); gui.set_position(halo,v(698,439))
+    local orb=disc(self,153,color(t[1]*.83,t[2]*.83,t[3]*.83)); gui.set_position(orb,v(698,439))
+    local core=disc(self,130,color(t[1],t[2],t[3])); gui.set_position(core,v(692,443))
+    text(self,965,531,planet.name,1.26)
+    text(self,965,480,planet.biome_label,.94,color(.61,.80,.77))
+    text(self,965,435,string.format("Тяготение: %.2f земного",planet.gravity),.78)
+    text(self,965,403,string.format("Температура: %+d °C",planet.temperature),.78)
+    text(self,965,371,string.format("Давление: %.2f атм",planet.pressure),.78)
+    text(self,965,331,"Сид планеты: "..planet.seed,.70,color(.55,.72,.76))
+    self.notice=text(self,875,272,planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт.",.68,color(.64,.79,.80))
+    if planet.landable then
+        button(self,810,200,270,"Высадиться",function() landing(self) end)
+    else
+        rect(self,810,200,270,62,color(.081,.13,.16))
+        text(self,810,200,"Только сканирование",.82,color(.58,.68,.71))
+    end
     button(self,470,200,270,"На корабль",function() assert(state.transition(self.state,"SHIP")); ship(self) end)
+    probe(self,"PLANET system=%d orbit=%d landable=%s",self.system_index,self.planet_index,tostring(planet.landable))
 end
 local function ground(a)
     local x,y=camera.project(a.x,a.y,expedition.width,expedition.height)
@@ -362,6 +404,8 @@ draw_world=function(self)
     refresh(self)
 end
 landing=function(self)
+    local planet=self.catalog[self.system_index].planets[self.planet_index]
+    if not planet.landable then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
     if not storage.save(candidate) then
@@ -369,7 +413,7 @@ landing=function(self)
     end
     self.profile=candidate
     assert(state.transition(self.state,"LOADING"))
-    self.world=expedition.new(random.hash(candidate.seed,"expedition:"..candidate.expeditions))
+    self.world=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions))
     frame(self,"ПОДГОТОВКА ВЫСАДКИ")
     text(self,640,402,"ЭРИДАН IV",1.20,WHITE)
     text(self,640,350,"Сканируем рельеф сектора…",.78,MUTED)
@@ -479,6 +523,8 @@ function init(self)
     self.nodes={}; self.buttons={}; self.state=state.new(); self.clock=clock.new()
     self.touch_probe=sys.get_config_int("exodus.touch_probe",0)==1
     self.profile=storage.load() or profile.new(self.touch_probe and 4322 or math.floor(os.time())%2147483646)
+    self.catalog=genesis.catalog(self.profile.seed)
+    self.system_index,self.planet_index=1,4
     assert(state.transition(self.state,"SHIP")); ship(self)
     window.set_listener(function(instance,event)
         if event==window.WINDOW_EVENT_FOCUS_LOST or event==window.WINDOW_EVENT_RESIZED then
