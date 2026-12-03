@@ -21,35 +21,75 @@ adb install "$apk"
 activity=$(adb shell cmd package resolve-activity --brief "$package" | tr -d '\r' | tail -n 1)
 [[ "$activity" == "$package/"* ]]
 
-wait_log() {
-    local pattern=$1 count=${2:-1} seconds=${3:-30}
+wait_marker() {
+    local pattern=$1 count=$2 seconds=$3
     local deadline=$((SECONDS+seconds))
     while ((SECONDS < deadline)); do
         if (( $(grep -Fc "EXODUS TOUCH $pattern" "$log" || true) >= count )); then return; fi
         sleep 1
     done
-    echo "Missing marker ($phase): EXODUS TOUCH $pattern, count=$count"
-    adb exec-out screencap -p > "$reports/$phase-error.png"
-    grep -E 'EXODUS|ERROR:(SCRIPT|GUI|CRASH)' "$log" | tail -n 80 || true
     return 1
 }
-start_phase() {
-    phase=$1
-    local viewport=$2 device_w=$3 device_h=$4
-    local ready=$5
-    stop_log
-    adb shell am force-stop "$package"
-    adb shell wm size "$viewport"
-    adb shell wm density 160
-    adb logcat -c
-    log="$reports/$phase.log"
-    adb logcat -v brief > "$log" &
-    log_pid=$!
-    adb shell am start -W -n "$activity"
-    wait_log "$ready" 1 50
+report_error() {
+    echo "$phase: $*"
+    adb exec-out screencap -p > "$reports/$phase-error.png"
+    grep -E 'EXODUS|ERROR:(SCRIPT|GUI|CRASH)' "$log" | tail -n 80 || true
+    adb shell dumpsys window displays > "$reports/$phase-window.txt" || true
+    return 1
+}
+wait_log() {
+    wait_marker "$1" "${2:-1}" "${3:-30}" || report_error "Missing marker: EXODUS TOUCH $1"
+}
+focused_game() {
+    local windows focus
+    # Android 35 reports mCurrentFocus on its display dump, not its window list.
+    windows=$(adb shell dumpsys window displays) || return 1
+    focus=$(grep -E 'mCurrentFocus[[:space:]]*=' <<< "$windows") || return 1
+    [[ "$focus" == *"$package/"* ]]
+}
+launch_game() {
+    local next
+    next=$(grep -Fc "EXODUS TOUCH $phase_ready" "$log" || true)
+    adb shell am start -W -n "$activity" || return 1
+    wait_log "$phase_ready" "$((next+1))" 50
+}
+game_failed_or_started() {
+    grep -Eq 'EXODUS TOUCH MAP|ERROR:(SCRIPT|GUI|RESOURCE|GAMESYS|CRASH)|Fatal signal|FATAL EXCEPTION|ANR in org[.]magral[.]exodus[.]smoke' "$log"
+}
+recover_launcher_anr() {
+    # Only the disposable API 35 launcher is behind this dialog, not the game.
+    [[ "$startup_recovered" == "false" ]] || return 1
+    ! game_failed_or_started || return 1
+    local windows
+    windows=$(adb shell dumpsys window displays) || return 1
+    grep -Fq 'Application Not Responding: com.android.launcher3}' <<< "$windows" || return 1
+    local focused_app
+    focused_app=$(grep -F "mFocusedApp=" <<< "$windows") || return 1
+    [[ "$focused_app" == *" $package/"* ]] || return 1
+    printf '%s\n' "$windows" > "$reports/$phase-launcher-anr-window.txt"
+    adb exec-out screencap -p > "$reports/$phase-launcher-anr.png" || return 1
+    startup_recovered=true
+    echo "$phase: closing the unresponsive emulator launcher before the first map action"
+    adb shell am force-stop com.android.launcher3 || return 1
+}
+recover_late_emulator_overlay() {
+    # The fresh API 35 image can apply the Pixel 6 overlay after reporting boot complete.
+    # Recover once before a successful map action, not after a crash or during gameplay.
+    [[ "$startup_recovered" == "false" ]] || return 1
+    ! adb shell pidof "$package" >/dev/null 2>&1 || return 1
+    grep -Fq "onHandleForceStop: [$package]" "$log" || return 1
+    grep -Fq '/product/overlay/EmulationPixel6/EmulationPixel6Overlay.apk' "$log" || return 1
+    ! game_failed_or_started || return 1
+    startup_recovered=true
+    echo "$phase: Android applied the device overlay during startup; relaunching once"
+    launch_game
+}
+capture_ship() {
+    local device_w=$1 device_h=$2
     for _ in {1..15}; do
+        if ! focused_game; then sleep 1; continue; fi
         adb exec-out screencap -p > "$reports/$phase-ship.png"
-        if read -r width height < <(python3 - "$reports/$phase-ship.png" "$device_w" "$device_h" <<'PY'
+        if read -r width height < <(python3 - "$reports/$phase-ship.png" "$device_w" "$device_h" <<'PYPNG'
 import struct
 import sys
 with open(sys.argv[1], 'rb') as image:
@@ -58,12 +98,32 @@ assert head.startswith(b'\x89PNG\r\n\x1a\n') and len(head) == 24
 w,h = struct.unpack('>II', head[16:24])
 if (w,h) != (int(sys.argv[2]), int(sys.argv[3])): sys.exit(1)
 print(w,h)
-PY
+PYPNG
 ); then return 0; fi
         sleep 1
     done
-    echo "Expected landscape display ${device_w}x${device_h} in $phase"
     return 1
+}
+start_phase() {
+    phase=$1
+    local viewport=$2
+    device_w=$3
+    device_h=$4
+    phase_ready=$5
+    startup_recovered=false
+    stop_log
+    adb shell am force-stop "$package"
+    adb shell wm size "$viewport"
+    adb shell wm density 160
+    adb logcat -c
+    log="$reports/$phase.log"
+    adb logcat -v brief > "$log" &
+    log_pid=$!
+    launch_game
+    if ! capture_ship "$device_w" "$device_h"; then
+        { recover_launcher_anr || recover_late_emulator_overlay; } && capture_ship "$device_w" "$device_h" ||
+            report_error "Expected focused EXODUS window at ${device_w}x${device_h}"
+    fi
 }
 point() {
     # Default Defold FIT layout is centered; GUI y is measured up from the bottom.
@@ -86,8 +146,14 @@ swipe() {
     adb shell input touchscreen swipe "$ax" "$ay" "$bx" "$by" "$3"
 }
 land() {
-    tap 640 225
-    wait_log "MAP"
+    if focused_game; then tap 640 225; fi
+    if ! wait_marker "MAP" 1 9; then
+        if recover_launcher_anr || recover_late_emulator_overlay; then
+            capture_ship "$device_w" "$device_h" || report_error "EXODUS did not regain focus"
+            tap 640 225
+        fi
+        wait_log "MAP"
+    fi
     sleep 1
     tap 810 200
     wait_log "LANDED seed=" 1 40

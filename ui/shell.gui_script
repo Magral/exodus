@@ -9,6 +9,7 @@ local dynamic = require "visual_core.dynamic_texture"
 local surface = require "presentation.surface"
 local actors = require "presentation.actors"
 local camera = require "presentation.camera"
+local water_motion = require "presentation.water_motion"
 local TOUCH, POINTER, TOUCH_SOURCE = hash("touch"), hash("pointer"), hash("touch")
 local ox,oy=80,100
 local function v(x,y) return vmath.vector3(x,y,0) end
@@ -48,6 +49,7 @@ local function clear(self)
     self.stick_base, self.stick_thumb = nil, nil
     for i=#self.nodes,1,-1 do gui.delete_node(self.nodes[i]) end
     self.nodes={}; self.buttons={}
+    self.water_nodes=nil
 end
 local function button(self,x,y,w,label,fn)
     local n=rect(self,x,y,w,62,color(.11,.29,.36))
@@ -196,8 +198,41 @@ local function create_hud(self)
     self.buttons[#self.buttons+1]={node=pause,fn=function() draw_pause(self) end}
 end
 
+local function create_water(self)
+    if not self.water_art then return end
+    self.water_time=nil
+    self.water_nodes={}
+    for i,slot in ipairs(water_motion.slots(self.water_art,self.world.seed)) do
+        local node
+        if slot.group=="streak" then
+            node=rect(self,0,0,1,1,color(.72,.93,.97,0))
+            gui.set_rotation(node,vmath.vector3(0,0,2.4))
+        else
+            node=disc(self,1,color(.72,.93,.97,0))
+            gui.set_perimeter_vertices(node,12)
+        end
+        self.water_nodes[i]={node=node,slot=slot}
+    end
+end
+
+local function refresh_water(self,time)
+    if not self.water_nodes or self.water_time==time then return end
+    self.water_time=time
+    local w,h=expedition.width,expedition.height
+    for _,effect in ipairs(self.water_nodes) do
+        local x,y,width,height,opacity=water_motion.sample(effect.slot,time)
+        local sx,sy=camera.project(x*w/surface.width,(1-y/surface.height)*h,w,h)
+        -- Last rows are clipped by the scene border. Fade the node before crossing it.
+        local edge=math.max(0,math.min(1,(sy-height*.85)/9,(w-sx-width*.85)/9))
+        gui.set_position(effect.node,v(ox+sx,oy+sy))
+        gui.set_size(effect.node,v(width*1.9,height*1.9))
+        gui.set_color(effect.node,vmath.vector4(.70,.92,.95,opacity*edge))
+    end
+end
+
 local function refresh(self)
     local w=self.world
+    refresh_water(self,w.time)
     local px,py,ps=ground(w.player)
     place(self.player,px,py,ps)
     place(self.player_shadow,px,py,ps,3,-9)
@@ -251,6 +286,7 @@ local function prepare_art(self,payload)
     self.art=self.art or dynamic.new("eridan_surface",surface.width,surface.height,{flip_vertically=false})
     if payload.surface then
         assert(dynamic.upload(self.art,payload.surface,self.world.seed), "could not upload Eridan surface")
+        self.water_art=payload.water
     end
 end
 
@@ -259,6 +295,7 @@ draw_world=function(self)
     self.resources={}; self.enemies={}
     -- Terrain and static vegetation use one draw node, independent of the actor layer.
     artwork(self,"eridan_surface",ox+expedition.width/2,oy+expedition.height/2,expedition.width,expedition.height)
+    create_water(self)
     local sx,sy,ss=ground(self.world.ship)
     local radius=disc(self,88,color(.29,.64,.64,.30))
     place(radius,sx,sy,ss)
@@ -319,7 +356,7 @@ landing=function(self)
             end
         end
         if not self.art or not self.art.ready or self.art.revision~=self.world.seed then
-            result.surface=surface.rasterize(self.world,coroutine.yield)
+            result.surface,result.water=surface.rasterize(self.world,coroutine.yield)
         end
         return result
     end)
