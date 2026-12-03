@@ -181,7 +181,9 @@ local function create_hud(self)
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player}
     local pause=rect(self,1108,51,180,62,color(.035,.070,.090,.96))
     rect(self,1108,76,156,1,color(.25,.45,.47,.70))
-    text(self,1108,51,"Ⅱ  ПАУЗА",.68,WHITE)
+    rect(self,1069,51,2,10,WHITE)
+    rect(self,1074,51,2,10,WHITE)
+    text(self,1118,51,"ПАУЗА",.68,WHITE)
     self.buttons[#self.buttons+1]={node=pause,fn=function() draw_pause(self) end}
 end
 

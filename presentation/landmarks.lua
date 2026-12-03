@@ -89,42 +89,75 @@ function M.arch(paint,ellipse,x,y,rng)
         ellipse(xx,yy,rng:integer(2,7),rng:integer(1,3),109,109,91,.83)
     end
 end
-function M.basin(paint,ellipse,x,y,rng)
+function M.basin(paint,ellipse,x,y,rng,checkpoint)
+    checkpoint=checkpoint or function() end
     local salt=rng:integer(1,1999)
-    ellipse(x,y,93,33,20,35,35,.89)
-    for yy=y-32,y+30 do
-        for xx=x-98,x+93 do
-            local u,v=(xx-x)/83,(yy-y)/22
+    local flow=x-29
+    local bank=y-27
+    ellipse(x-7,y+3,105,39,13,28,30,.89)
+    -- Fractured, layered shale above the pool. Leave a gap for the falls.
+    for i=0,10 do
+        if i%3==0 then checkpoint() end
+        local xx=x-99+i*18+rng:integer(-4,4)
+        local yy=bank+rng:integer(-4,5)+floor(sin(i*.65)*4)
+        local width,height=rng:integer(19,31),rng:integer(15,27)
+        local notch=xx>flow-13 and xx<flow+15
+        if not notch then
+            local top={{xx-width,yy},{xx-width*.57,yy-height*.83},{xx+width*.29,yy-height},
+                {xx+width*.69,yy-height*.47},{xx+width*.73,yy-5},{xx-width*.05,yy+1}}
+            poly(paint,{{xx-width,yy},{xx-width*.03,yy-3},{xx+width*.73,yy-5},
+                {xx+width*.52,yy+10},{xx-width*.28,yy+14}},35,45,47,1,salt+i*5)
+            poly(paint,top,71+i%3*4,84+i%3*5,78+i%2*4,1,salt+i*7)
+            poly(paint,{{xx-width,yy},{xx-width*.57,yy-height*.83},{xx+width*.29,yy-height},
+                {xx+width*.22,yy-height+3},{xx-width*.51,yy-height*.73}},
+                115,126,112,.79,salt+i)
+            for k=1,2 do
+                local tx=xx-width*.47+k*width*.28
+                local ty=yy-height*.57+k*3
+                poly(paint,{{tx,ty},{tx+width*.61,ty-4},{tx+width*.55,ty-2},
+                    {tx+width*.07,ty+2}},30,40,44,.55)
+            end
+            ellipse(xx-width*.42,yy-height*.49,width*.46,8,59,86,52,.51)
+        end
+    end
+    for yy=y-31,y+34 do
+        if (yy-y+31)%9==0 then checkpoint() end
+        for xx=x-103,x+83 do
+            local u,v=(xx-x+5*sin((yy-y)*.12))/84,(yy-y)/24
             local q=u*u+v*v
-            local shore=1+sin(xx*.11+v*5)*.11+sin(yy*.45+salt)*.13
-            if q<shore then
-                local reach=1-min(1,q)
-                local glint=sin(yy*1.14+sin(xx*.105)*.8)*.5+.5
-                local dry=q/shore>.88
-                paint(xx,yy,dry and 77 or 25+glint*13,dry and 88 or 69+reach*25+glint*19,
-                    dry and 76 or 78+reach*25+glint*20,dry and .74 or .81)
+            local rim=1+sin(xx*.11+v*5)*.11+sin(yy*.45+salt)*.13
+            if q<rim then
+                local d=1-q/rim
+                local swirl=sin(xx*.13+yy*.31)*sin(yy*.18-xx*.061)
+                local glint=math.max(0,sin(yy*.99+swirl*1.7+xx*.035)-.38)*1.5
+                local shore=math.max(0,1-d*9)
+                local foam=math.max(0,1-math.abs(d-.12)*35)*math.max(0,sin(xx*.2+yy*.18))
+                paint(xx,yy,22+glint*12+shore*41+foam*55,53+d*43+glint*21+shore*22+foam*66,
+                    65+d*55+glint*27+shore*4+foam*64,.84+shore*.13)
             end
         end
     end
-    for i=1,15 do
-        local xx,yy=x+rng:integer(-85,54),y-rng:integer(18,30)
-        local w,h=rng:integer(8,19),rng:integer(7,18)
-        poly(paint,{{xx-w,yy},{xx-w*.52,yy-h*.78},{xx+w*.52,yy-h},{xx+w,yy-h*.3},
-            {xx+w*.64,yy+3},{xx-w*.33,yy+4}},62,74,70,1,salt+i)
-        poly(paint,{{xx-w,yy},{xx-w*.52,yy-h*.78},{xx+w*.52,yy-h},{xx+w*.18,yy-h*.40}},
-            109,118,107,.83,salt+i*3)
-    end
-    local flow=x-22
-    ellipse(flow,y+3,33,13,113,172,174,.36)
-    for i=0,29 do
-        local dy=i-24
-        local widen=8+i*.23
-        for dx=-floor(widen),floor(widen) do
-            local fringe=1-math.abs(dx)/(widen+1)
-            local pattern=(sin(dx*.86+dy*.27)+1)*.5
-            paint(flow+dx,y+dy,110+pattern*67,167+pattern*51,173+pattern*47,
-                fringe*(.25+pattern*.28)*(1-i*.019))
+    local upper=y-49
+    local lip={{flow-14,upper},{flow-10,upper-4},{flow+9,upper-5},{flow+16,upper-1},
+        {flow+7,upper+3},{flow-11,upper+4}}
+    poly(paint,lip,65,112,112,.95,salt)
+    ellipse(flow+2,y+2,37,13,123,179,174,.39)
+    for i=0,50 do
+        if i%12==0 then checkpoint() end
+        local wide=8+i*.13
+        local cx=flow+sin(i*.18)*1.3+i*.06
+        for dx=-floor(wide),floor(wide) do
+            local edge=1-math.abs(dx)/(wide+1)
+            local streams=(sin(dx*.94+i*.11)+1)*.5
+            local fine=(sin(dx*2.7-i*.43)+1)*.5
+            paint(floor(cx+dx),upper+i,88+streams*81+fine*25,138+streams*57+fine*20,
+                151+streams*48+fine*17,edge*(.23+streams*.51)*(1-i*.0068))
         end
+    end
+    for i=1,25 do
+        local tx=flow+rng:integer(-27,29)
+        local ty=y+rng:integer(-3,12)
+        ellipse(tx,ty,rng:integer(1,6),rng:float(.6,2.1),165,209,196,rng:float(.14,.49))
     end
 end
 return M
