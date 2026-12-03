@@ -179,9 +179,12 @@ local function create_hud(self)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player}
-    local pause=rect(self,1108,51,180,62,color(.035,.070,.090,.96))
-    rect(self,1108,76,156,1,color(.25,.45,.47,.70))
-    text(self,1108,51,"Ⅱ  ПАУЗА",.68,WHITE)
+    -- Do not place the tap target inside Android's transient bottom system bar.
+    local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
+    rect(self,1108,98,156,1,color(.25,.45,.47,.70))
+    rect(self,1069,80,2,10,WHITE)
+    rect(self,1074,80,2,10,WHITE)
+    text(self,1118,80,"ПАУЗА",.68,WHITE)
     self.buttons[#self.buttons+1]={node=pause,fn=function() draw_pause(self) end}
 end
 
@@ -272,7 +275,7 @@ draw_world=function(self)
     self.player=artwork(self,"suit",0,0,40,44)
     self.shot=rect(self,0,0,32,32,color(.99,.75,.28,.8))
     create_hud(self)
-    text(self,555,51,"Удерживайте и ведите палец",.57,MUTED)
+    text(self,555,80,"Удерживайте и ведите палец",.57,MUTED)
     self.stick_base=disc(self,joystick.radius*2,color(.065,.13,.17,.72))
     self.stick_thumb=disc(self,35,color(.51,.76,.76,.8))
     gui.set_enabled(self.stick_base,false)

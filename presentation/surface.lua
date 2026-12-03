@@ -132,7 +132,7 @@ function M.rasterize(w, checkpoint)
         shade_ellipse(pixels,x,y,rx,ry,r,g,b,alpha)
     end
     checkpoint()
-    landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng)
+    landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
     checkpoint()
     if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng) end
     local samples={}
@@ -154,7 +154,7 @@ function M.rasterize(w, checkpoint)
         local depth=unit((y-10)/(M.height-20))
         size=max(8,floor(size*(.62+depth*.69)+.5))
         local at_ruin=arch_x and abs(x-arch_x)<57 and y>arch_y-68 and y<arch_y+13
-        local in_water=((x-basin_x)/93)^2+((y-basin_y+7)/34)^2<1
+        local in_water=((x-basin_x)/101)^2+((y-basin_y+14)/47)^2<1
         if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and clear_ground(w,x,y,size*.8) then
             props[#props+1]={x=x,y=y,kind=kind,size=size,sample=rng:integer(1,3),
                 tint=rng:float(kind=="tree" and .57 or .34,kind=="tree" and .90 or .72),mirror=i%2==0,depth=depth,
