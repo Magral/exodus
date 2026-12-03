@@ -10,6 +10,7 @@ local surface = require "presentation.surface"
 local actors = require "presentation.actors"
 local camera = require "presentation.camera"
 local water_motion = require "presentation.water_motion"
+local spindrift = require "presentation.spindrift"
 local viewport = require "presentation.viewport"
 local release_check = require "core.release_check"
 local orbit = require "presentation.orbit"
@@ -262,7 +263,7 @@ local function create_hud(self)
     local shield=meter(self,94,638,202,"Щит",color(.26,.65,.89))
     local planet=self.world.planet
     text(self,640,675,planet.starter and "ЭРИДАН IV" or planet.name,1.02,WHITE)
-    text(self,640,643,planet.starter and "ЛЕСНОЙ БИОМ · РАЗВЕДКА" or (planet.biome_label.." · РАЗВЕДКА"),.53,MUTED)
+    local biome_caption=text(self,640,643,planet.starter and "ЛЕСНОЙ БИОМ · РАЗВЕДКА" or (planet.biome_label.." · РАЗВЕДКА"),.53,MUTED)
     rect(self,1003,659,219,82,color(.022,.035,.048,.96))
     rect(self,894,659,2,82,color(.37,.63,.66,.82))
     local cargo=label(self,906,682,"",.65,WHITE)
@@ -301,7 +302,7 @@ local function create_hud(self)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
-        ice_marks=ice_marks,ice_remaining=ice_remaining}
+        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
     rect(self,1108,98,156,1,color(.25,.45,.47,.70))
@@ -343,6 +344,22 @@ local function refresh_water(self,time)
     end
 end
 
+local function refresh_snow(self,time)
+    if not self.snow or self.snow_time==time then return end
+    self.snow_time=time
+    local gust=spindrift.gust(self.snow,time)
+    local caption=gust>=.49 and "ПОРЫВЫ СНЕГА" or "ПОЗЁМКА"
+    readout(self.hud.biome_caption,self.world.planet.biome_label.." · "..caption)
+    for i,band in ipairs(self.snow.bands) do
+        local x,y,w,h,alpha=spindrift.position(self.snow,band,time,gust)
+        local gx,gy,scale=ground({x=x,y=y})
+        local node=self.snow_nodes[i]
+        gui.set_position(node,v(gx,gy+4))
+        gui.set_size(node,v(w*scale,h*scale))
+        gui.set_color(node,vmath.vector4(.79,.91,1,alpha))
+    end
+end
+
 local function follow_world(self,dt)
     local player=self.world.player
     self.view_x,self.view_y=viewport.follow(self.view_x,self.view_y,player.x,player.y,
@@ -356,6 +373,7 @@ local function refresh(self,dt)
     local w=self.world
     follow_world(self,dt)
     refresh_water(self,w.time)
+    refresh_snow(self,w.time)
     local px,py,ps=ground(w.player)
     local moved = self.actor_x and math.abs(px-self.actor_x) > .05
     if moved then self.actor_facing=px>self.actor_x and 1 or -1 end
@@ -441,6 +459,17 @@ draw_world=function(self)
     -- Terrain and static vegetation use one draw node, independent of the actor layer.
     artwork(self,"eridan_surface",ox+expedition.width/2,oy+expedition.height/2,expedition.width,expedition.height)
     create_water(self)
+    self.snow,self.snow_time,self.snow_nodes=nil,nil,nil
+    if self.world.ice_shelves then
+        self.snow=spindrift.new(self.world.seed,self.world.planet,w,h)
+        self.snow_nodes={}
+        for i=1,#self.snow.bands do
+            local node=disc(self,1,color(.79,.91,1,0))
+            gui.set_rotation(node,vmath.vector3(0,0,-5))
+            self.snow_nodes[i]=node
+        end
+        probe(self,"ICE WEATHER banks=%d",#self.snow_nodes)
+    end
     local sx,sy,ss=ground(self.world.ship)
     local radius=disc(self,88,color(.29,.64,.64,.30))
     place(radius,sx,sy,ss)
