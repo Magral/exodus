@@ -59,4 +59,15 @@ assert(driven.player.x==stopped)
 e.drive(driven,-1,0)
 for i=1,30 do e.step(driven,1/30) end
 assert(driven.player.x==20)
+local viewport=require "presentation.viewport"
+local h_w,h_h=e.width/(2*viewport.zoom),e.height/(2*viewport.zoom)
+local cx,cy=viewport.follow(nil,nil,0,0,e.width,e.height,0)
+for i=0,20 do
+    local x,y=viewport.target(e.width*i/20,e.height*(20-i)/20,e.width,e.height)
+    assert(x>=h_w and x<=e.width-h_w and y>=h_h and y<=e.height-h_h)
+end
+local same_x,same_y=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,0)
+assert(cx==same_x and cy==same_y)
+local next_x=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,1/60)
+assert(next_x>cx and next_x<e.width-h_w)
 print("EXODUS: Lua regression OK")
