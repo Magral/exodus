@@ -104,6 +104,28 @@ PYPNG
     done
     return 1
 }
+wait_for_emulator_theme() {
+    local deadline=$((SECONDS + 35)) prev="" now="" focus="" stable=0
+    while ((SECONDS < deadline)); do
+        now=$(adb shell cmd overlay list --user 0 | tr -d '\r' | LC_ALL=C sort)
+        focus=$(adb shell dumpsys window displays | grep -m1 'mCurrentFocus=' || true)
+        if [[ "$focus" == *'Application Not Responding: com.android.launcher3'* ]]; then
+            adb shell am force-stop com.android.launcher3
+            stable=0
+        elif [[ -n "$now" && "$now" == "$prev" && "$focus" == *launcher* ]]; then
+            stable=$((stable+1))
+            if ((stable >= 4)); then return 0; fi
+        else
+            stable=0
+        fi
+        prev=$now
+        sleep 1
+    done
+    printf '%s\n' "$now" > "$reports/$phase-emulator-overlays.txt"
+    printf '%s\n' "$focus" > "$reports/$phase-emulator-focus.txt"
+    echo "The fresh Android emulator theme did not settle before EXODUS launch"
+    return 1
+}
 start_phase() {
     phase=$1
     local viewport=$2
@@ -115,6 +137,7 @@ start_phase() {
     adb shell am force-stop "$package"
     adb shell wm size "$viewport"
     adb shell wm density 160
+    if [[ "$phase" == "landscape-16x9" ]]; then wait_for_emulator_theme; else sleep 1; fi
     adb logcat -c
     log="$reports/$phase.log"
     adb logcat -v brief > "$log" &
