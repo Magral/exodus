@@ -20,7 +20,7 @@ function M.save(p)
     local check = read(slot)
     if not profile.valid(check) or check.revision ~= next_p.revision
         or check.seed ~= next_p.seed or check.credits ~= next_p.credits
-        or check.expeditions ~= next_p.expeditions then return false end
+        or check.expeditions ~= next_p.expeditions or check.module ~= next_p.module then return false end
     p.revision = next_p.revision
     return true
 end

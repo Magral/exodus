@@ -3,6 +3,7 @@ local clock = require "core.clock"
 local profile = require "persistence.profile"
 local storage = require "persistence.storage"
 local expedition = require "world.expedition"
+local loadout = require "world.loadout"
 local genesis = require "world.genesis"
 local joystick = require "ui.joystick"
 local dynamic = require "visual_core.dynamic_texture"
@@ -88,10 +89,33 @@ end
 local ship,map,landing,settle,draw_world
 ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
-    rect(self,640,402,610,210,color(.075,.13,.17))
-    text(self,640,450,"КОРАБЛЬ",1.3)
-    text(self,640,395,"Кредиты: "..self.profile.credits,1.05)
-    text(self,640,348,"Вылазок: "..self.profile.expeditions,.85)
+    rect(self,640,422,650,290,color(.075,.13,.17))
+    text(self,640,528,"КОРАБЛЬ",1.30)
+    text(self,640,476,"Кредиты: "..self.profile.credits.."     ·     Вылазок: "..self.profile.expeditions,.92)
+    text(self,640,416,"БОЕВОЙ МОДУЛЬ",.72,color(.59,.77,.81))
+    local current=loadout.id(self.profile.module)
+    local module_notice=text(self,640,310,loadout.get(current).detail,.72,color(.66,.80,.83))
+    for index,id in ipairs({"pulse","arc"}) do
+        -- Local loop value is captured independently in Lua 5.1.
+        local choice=id
+        local x=475+(index-1)*330
+        local selected=choice==current
+        local node=rect(self,x,369,285,56,selected and color(.17,.43,.45) or color(.10,.24,.31))
+        text(self,x,369,loadout.get(choice).name,.91)
+        if selected then rect(self,x,346,180,2,color(.57,.84,.79)) end
+        self.buttons[#self.buttons+1]={node=node,fn=function()
+            if choice==current then return end
+            local candidate=profile.copy(self.profile)
+            candidate.module=choice
+            if not storage.save(candidate) then
+                gui.set_text(module_notice,"Не удалось сохранить выбор")
+                return
+            end
+            self.profile=candidate
+            probe(self,"MODULE SELECT id=%s",choice)
+            ship(self)
+        end}
+    end
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
     button(self,640,145,330,"Проверить версию",function() check_release(self) end)
     self.release_notice=text(self,640,90,self.release_status or ("Версия "..self.installed_version),.72,color(.64,.79,.80))
@@ -459,12 +483,19 @@ local function refresh(self,dt)
     end
     map_position(hud.player,w.player)
     gui.set_enabled(self.shot,w.shot~=nil)
+    gui.set_enabled(self.shot_jump,w.shot~=nil and w.shot.jump~=nil)
     if w.shot then
         local x,y,scale=ground(w.shot)
         local remaining=math.max(0,(w.shot.until_time-w.time)/expedition.impact_seconds)
         place(self.shot,x,y,scale*(1.15-remaining*.35),0,8)
         gui.set_color(self.shot,w.shot.counter and color(.52,.98,.90,remaining)
             or color(.99,.75,.32,remaining*.82))
+        if w.shot.jump then
+            local jx,jy,js=ground(w.shot.jump)
+            place(self.shot_jump,jx,jy,js*(1.15-remaining*.35),0,8)
+            gui.set_color(self.shot_jump,color(.64,.73,1,remaining*.81))
+            if self.last_shot~=w.shot then probe(self,"MODULE ARC jumped") end
+        end
         if w.shot.counter and self.last_shot~=w.shot then probe(self,"FAUNA COUNTER") end
     end
     self.last_shot=w.shot
@@ -588,6 +619,9 @@ draw_world=function(self)
     self.shot=disc(self,17,color(.99,.75,.28,.8))
     gui.set_inner_radius(self.shot,5)
     gui.set_perimeter_vertices(self.shot,12)
+    self.shot_jump=disc(self,15,color(.64,.73,1,0))
+    gui.set_inner_radius(self.shot_jump,4)
+    gui.set_perimeter_vertices(self.shot_jump,10)
     for i=world_first,#self.nodes do
         gui.set_parent(self.nodes[i],self.view_root,false)
         gui.set_inherit_alpha(self.nodes[i],false)
@@ -612,7 +646,7 @@ landing=function(self)
     end
     self.profile=candidate
     assert(state.transition(self.state,"LOADING"))
-    self.world=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet)
+    self.world=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module)
     self.world.surface_revision=planet.id..":"..self.world.seed
     frame(self,"ПОДГОТОВКА ВЫСАДКИ")
     text(self,640,402,planet.name,1.20,WHITE)
@@ -657,6 +691,7 @@ local function load_sector(self)
     assert(state.transition(self.state,"EXPEDITION"))
     draw_world(self)
     probe(self,"LANDED seed=%d planet=%s biome=%s",self.world.seed,self.world.planet.id,self.world.planet.biome)
+    probe(self,"MODULE ACTIVE id=%s",self.world.module)
 end
 settle=function(self)
     local w=self.world
@@ -738,7 +773,7 @@ function init(self)
     end)
     self.smoke=sys.get_config_int("exodus.smoke",0)==1
     print("EXODUS: bootstrap ready; state="..self.state.current)
-    probe(self,"READY credits=%d expeditions=%d",self.profile.credits,self.profile.expeditions)
+    probe(self,"READY credits=%d expeditions=%d module=%s",self.profile.credits,self.profile.expeditions,loadout.id(self.profile.module))
 end
 function update(self,dt)
     if self.smoke then self.smoke=false; smoke(self); return end

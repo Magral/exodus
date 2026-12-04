@@ -71,6 +71,31 @@ e.step(countered,1/30)
 assert(old_hp-open_guard.hp==18 and not open_guard.exposed and countered.shot.counter)
 for _=1,5 do e.step(countered,1/30) end
 assert(not countered.shot)
+local function module_encounter(id,shelves)
+    local world=e.new(21,nil,id)
+    world.player.x,world.player.y=390,255
+    world.ice_shelves=shelves
+    local primary,secondary,passive=world.enemies[1],world.enemies[2],world.enemies[3]
+    primary.x,primary.y,primary.home=440,255,{x=440,y=255}
+    secondary.x,secondary.y,secondary.home=490,255,{x=490,y=255}
+    passive.x,passive.y,passive.home,passive.family=445,266,{x=445,y=266},"drifter"
+    world.enemies={primary,secondary,passive}
+    local before1,before2,before3=primary.hp,secondary.hp,passive.hp
+    e.step(world,1/30)
+    assert(world.shot and passive.hp==before3)
+    return before1-primary.hp,before2-secondary.hp,world.shot.jump
+end
+local impact,spread=module_encounter(nil)
+assert(impact==12 and spread==0)
+local jump
+impact,spread,jump=module_encounter("arc")
+assert(impact==10 and spread==7 and jump)
+impact,spread,jump=module_encounter("arc",{{x=465,y=255,r=15}})
+assert(impact==10 and spread==0 and not jump)
+assert(profile.copy(p).module=="pulse")
+local changed=profile.copy(p)
+changed.module="arc"
+assert(profile.copy(changed).module=="arc" and profile.copy(changed).credits==p.credits)
 local stick=require "ui.joystick"
 local x,y,dx,dy=stick.sample(100,200,105,205)
 assert(x==0 and y==0 and dx==0 and dy==0)

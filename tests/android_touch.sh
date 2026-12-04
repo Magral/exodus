@@ -209,7 +209,7 @@ finish_probe() {
     fi
 }
 
-start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0"
+start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0 module=pulse"
 if grep -Fq 'EXODUS TOUCH VERSION CHECK' "$log"; then
     report_error "Version metadata was requested without a player action"
 fi
@@ -219,7 +219,11 @@ wait_log "VERSION CHECK result=" 1 24
 grep -Eq 'EXODUS TOUCH VERSION CHECK result=(available|current|unpublished|limited|network|unavailable)$' "$log" ||
     report_error "The version button did not report a valid metadata or network status"
 adb exec-out screencap -p > "$reports/$phase-version-check.png"
+tap 805 369
+wait_log "MODULE SELECT id=arc"
+adb exec-out screencap -p > "$reports/$phase-module.png"
 land
+wait_log "MODULE ACTIVE id=arc"
 tap 1108 80
 wait_log "PAUSE x=110.0"
 swipe 190 420 450
@@ -271,7 +275,7 @@ tap 640 220
 wait_log "SAVED credits=14 expeditions=2"
 finish_probe
 
-start_phase landscape-20x9 720x1600 1600 720 "READY credits=14 expeditions=2"
+start_phase landscape-20x9 720x1600 1600 720 "READY credits=14 expeditions=2 module=arc"
 land
 tap 1108 80
 wait_log "PAUSE x=110.0"
