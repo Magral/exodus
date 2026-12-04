@@ -614,4 +614,32 @@ if grep -Fq 'EXODUS TOUCH CONTRACT BRIEF' "$log"; then
     report_error "Completed contract can be accepted again"
 fi
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, both ruins and an Eridan II contract'
+# The previous contract delivered the required archive and left a real balance.
+start_phase landscape-16x9-lab 540x960 960 540 "READY credits=$balance expeditions=2 module=resonator"
+tap 207 265
+wait_log "SURVEY LAB owned=false active=false credits=$balance"
+adb exec-out screencap -p > "$reports/$phase-offer.png"
+reduced=$((balance-12))
+tap 640 215
+wait_log "SURVEY PURCHASE credits=$reduced"
+wait_log "SURVEY SELECT active=true credits=$reduced"
+tap 640 215
+wait_log "SURVEY SELECT active=false credits=$reduced"
+tap 640 215
+wait_log "SURVEY SELECT active=true credits=$reduced" 2
+if [[ $(grep -Fc 'EXODUS TOUCH SURVEY PURCHASE' "$log") -ne 1 ]]; then
+    report_error "Switching back to an owned scanner charged again"
+fi
+adb exec-out screencap -p > "$reports/$phase-owned.png"
+finish_probe
+
+start_phase landscape-16x9-lab-reopen 540x960 960 540 "READY credits=$reduced expeditions=2 module=resonator"
+tap 207 265
+wait_log "SURVEY LAB owned=true active=true credits=$reduced"
+tap 640 125
+# A normal forest landing still works; the active scanner adjusts mission
+# timers independently of the already equipped combat module.
+land
+wait_log "SURVEY FLIGHT scan=0.75 extraction=1.88"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract and scanner'

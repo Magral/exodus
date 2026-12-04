@@ -30,10 +30,16 @@ function M.flight_conditions(planet)
     return 148*clamp(math.sqrt(1/planet.gravity),.90,1.14),
         M.extract_seconds+clamp((1-planet.pressure)*.65,0,.50)
 end
-function M.new(seed,planet,module)
+M.beacon_scan_seconds=1.15
+M.survey_scan_seconds=.75
+M.survey_extract_factor=1.25
+function M.new(seed,planet,module,survey)
     local rng = random.new(seed)
     local speed,extract_time=M.flight_conditions(planet)
+    survey=survey==true
+    if survey then extract_time=extract_time*M.survey_extract_factor end
     local w = { seed = seed, planet = planet, module=loadout.id(module), speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
+        survey=survey, scan_time=survey and M.survey_scan_seconds or M.beacon_scan_seconds,
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=M.max_shield, cooldown=0 },
         resources = {}, enemies = {}, tiles = {}, extraction = 0, shot = nil }
@@ -109,7 +115,6 @@ local function collect(w,r)
     w.cargo=w.cargo+1
     w.value=w.value+r.value
 end
-M.beacon_scan_seconds=1.15
 M.counter_seconds=.60
 M.impact_seconds=.13
 local function hurt(player,damage)
@@ -188,8 +193,8 @@ function M.step(w, dt)
         local dx,dy=p.x-previous_x,p.y-previous_y
         beacon.near=dist2(p,beacon)<=34^2
         if beacon.near and w.cargo<M.capacity and dx*dx+dy*dy<=(w.speed*dt*.22)^2 then
-            beacon.scan=math.min(M.beacon_scan_seconds,(beacon.scan or 0)+dt)
-            if beacon.scan>=M.beacon_scan_seconds then collect(w,beacon) end
+            beacon.scan=math.min(w.scan_time,(beacon.scan or 0)+dt)
+            if beacon.scan>=w.scan_time then collect(w,beacon) end
         else
             beacon.scan=0
         end

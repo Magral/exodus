@@ -305,6 +305,50 @@ do
     assert(not checkpoint.restore(data,p,catalog))
 end
 
+-- A delivered archive unlocks the optional scanner without being consumed.
+do
+    local old=profile.new(4322)
+    old.credits=12
+    local missing,reason=profile.select_survey(old,true)
+    assert(not missing and reason=="archive")
+    old.archives,old.credits=1,11
+    missing,reason=profile.select_survey(old,true)
+    assert(not missing and reason=="credits")
+    old.credits,old.module=24,"arc"
+    local new,bought=profile.select_survey(old,true)
+    assert(bought and new.credits==12 and new.archives==1 and new.module=="arc")
+    local off=assert(profile.select_survey(new,false))
+    assert(not profile.survey_enabled(off) and off.survey_owned and off.credits==12)
+    local on,paid=profile.select_survey(off,true)
+    assert(profile.survey_enabled(on) and not paid and on.credits==12)
+    on.active="checkpoint"
+    assert(not profile.select_survey(on,false))
+    on.active=nil
+
+    local checkpoint=require "world.checkpoint"
+    local g=require "world.genesis"
+    on.expeditions=2
+    local catalog=g.catalog(on.seed)
+    local ice=catalog[1].planets[2]
+    local seed=g.expedition_seed(on.seed,ice,on.expeditions)
+    local standard=e.new(seed,ice,on.module)
+    local survey=e.new(seed,ice,on.module,true)
+    assert(survey.speed==standard.speed and survey.extract_time==standard.extract_time*1.25)
+    for _,w in ipairs({standard,survey}) do
+        w.player.x,w.player.y=w.beacon.x,w.beacon.y
+        for _=1,12 do e.step(w,1/30) end
+    end
+    local data=assert(checkpoint.capture(survey,on.expeditions))
+    local restored=assert(checkpoint.restore(data,on,catalog))
+    assert(restored.survey and restored.beacon.scan==survey.beacon.scan and restored.scan_time==.75)
+    data.survey=nil
+    assert(not checkpoint.restore(data,on,catalog))
+    for _,w in ipairs({standard,restored}) do
+        for _=1,12 do e.step(w,1/30) end
+    end
+    assert(restored.beacon.taken and restored.value==14 and not standard.beacon.taken)
+end
+
 -- Both verified terminal slots carry the same credits and no active run.
 do
     local old_sys=sys

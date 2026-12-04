@@ -92,7 +92,7 @@ local function check_release(self)
         probe(self,"VERSION CHECK result=%s",result)
     end)
 end
-local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract
+local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab
 local function hangar_decoration(self)
     local accent=color(.26,.64,.65)
     rect(self,640,618,1080,1.5,color(.18,.37,.42))
@@ -125,6 +125,7 @@ end
 ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
     hangar_decoration(self)
+    button(self,207,265,186,"Лаборатория",function() draw_lab(self) end)
     rect(self,640,422,650,344,color(.075,.13,.17))
     rect(self,640,594,650,2,color(.28,.65,.65))
     text(self,640,545,"КОРАБЛЬ",1.30)
@@ -167,6 +168,43 @@ ship=function(self)
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
     button(self,640,145,330,"Проверить версию",function() check_release(self) end)
     self.release_notice=text(self,640,90,self.release_status or ("Версия "..self.installed_version),.72,color(.64,.79,.80))
+end
+draw_lab=function(self)
+    frame(self,"ЛАБОРАТОРИЯ СКАФАНДРА")
+    local owned=self.profile.survey_owned==true
+    local active=profile.survey_enabled(self.profile)
+    local archives=self.profile.archives or 0
+    local price=profile.survey_price
+    rect(self,640,414,734,338,color(.075,.13,.17))
+    rect(self,640,583,734,2,color(.28,.65,.65))
+    text(self,640,529,"ПОЛЕВОЙ СКАНЕР",1.20)
+    text(self,640,478,"Скан маяка: 0,75 с вместо 1,15 с",.88,GREEN)
+    text(self,640,438,"Стыковка при эвакуации на 25% дольше",.88,AMBER)
+    text(self,640,393,"Не меняет боевой модуль и ценность груза.",.72,MUTED)
+    text(self,640,354,owned and (active and "Установлен полевой сканер" or "Установлен штатный сканер")
+        or ("Для изучения: 1 архив и "..price.." кр. Архив не расходуется."),.70,WHITE)
+    local notice=text(self,640,316,"Архивы: "..archives.."   ·   Кредиты: "..self.profile.credits,.72,MUTED)
+    local label=owned and (active and "Вернуть штатный сканер" or "Установить полевой сканер")
+        or ("Изучить · "..price.." кр.")
+    button(self,640,215,390,label,function()
+        local candidate,bought=profile.select_survey(self.profile,not active)
+        if not candidate then
+            gui.set_text(notice,bought=="archive" and "Сначала доставьте архив из руин."
+                or bought=="credits" and "Не хватает кредитов." or "Сначала завершите вылазку.")
+            probe(self,"SURVEY UNAVAILABLE reason=%s",bought)
+            return
+        end
+        if not storage.save(candidate,true) then
+            gui.set_text(notice,"Не удалось сохранить выбор.")
+            return
+        end
+        self.profile=candidate
+        if bought then probe(self,"SURVEY PURCHASE credits=%d",candidate.credits) end
+        probe(self,"SURVEY SELECT active=%s credits=%d",tostring(profile.survey_enabled(candidate)),candidate.credits)
+        draw_lab(self)
+    end)
+    button(self,640,125,280,"На корабль",function() ship(self) end)
+    probe(self,"SURVEY LAB owned=%s active=%s credits=%d",tostring(owned),tostring(active),self.profile.credits)
 end
 local function scan_row(self,x,y,w,label,selected,fn)
     local fill=selected and color(.13,.31,.38) or color(.065,.13,.18)
@@ -676,7 +714,7 @@ local function refresh(self,dt)
     elseif w.beacon and w.beacon.near and not w.beacon.taken then
         local status=w.cargo>=expedition.capacity and "Груз заполнен" or "Остановитесь у маяка"
         if (w.beacon.scan or 0)>0 then
-            status=string.format("Сканирование  %d%%",math.floor(w.beacon.scan/expedition.beacon_scan_seconds*100))
+            status=string.format("Сканирование  %d%%",math.floor(w.beacon.scan/w.scan_time*100))
         end
         readout(hud.extraction,status)
     elseif w.cargo>0 then
@@ -1175,7 +1213,7 @@ landing=function(self,contract_id)
         (contract_id~=contracts.id or not contracts.available(self.profile,planet))) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module)
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
@@ -1206,6 +1244,7 @@ local function load_sector(self)
     draw_world(self)
     probe(self,"LANDED seed=%d planet=%s biome=%s",self.world.seed,self.world.planet.id,self.world.planet.biome)
     probe(self,"MODULE ACTIVE id=%s",self.world.module)
+    if self.world.survey then probe(self,"SURVEY FLIGHT scan=%.2f extraction=%.2f",self.world.scan_time,self.world.extract_time) end
     if self.world.contract then probe(self,"CONTRACT ACTIVE %s",self.world.contract) end
     if self.restored then
         probe(self,"RESTORED cargo=%d x=%.1f",self.world.cargo,self.world.player.x)
