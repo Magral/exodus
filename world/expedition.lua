@@ -2,6 +2,7 @@
 local random = require "visual_core.random"
 local navigation = require "world.sector_navigation"
 local loadout = require "world.loadout"
+local ruins = require "world.ruins"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5 }
 local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
@@ -35,6 +36,7 @@ function M.new(seed,planet,module)
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=M.max_shield, cooldown=0 },
         resources = {}, enemies = {}, tiles = {}, extraction = 0, shot = nil }
+    if planet and planet.biome=="forest" then w.ruin=ruins.new(seed) end
     local land, loot, foes = rng:fork("land"), rng:fork("loot"), rng:fork("fauna")
     for y=1,7 do
         for x=1,14 do
@@ -254,6 +256,7 @@ function M.inventory(w)
             row.count,row.value=row.count+1,row.value+r.value
         end
     end
+    if w.ruin and w.ruin.retrieved then rows[#rows+1]={kind=5,count=1,value=ruins.value} end
     table.sort(rows,function(a,b) return a.kind<b.kind end)
     return rows
 end

@@ -326,3 +326,30 @@ do
     w.outcome="abandoned"
     assert(e.reward(w)==0)
 end
+
+do
+    local R=require "world.ruins"
+    local g=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local pilot=profile.new(4322)
+    pilot.expeditions=1
+    local catalog=g.catalog(pilot.seed)
+    local planet=catalog[1].planets[4]
+    local seed=g.expedition_seed(pilot.seed,planet,pilot.expeditions)
+    local w=e.new(seed,planet)
+    local r=w.ruin
+    assert(R.move(r,"hall") and not R.move(r,"vault"))
+    assert(R.move(r,"west") and not R.align(r,r.west_key%3+1) and R.align(r,r.west_key))
+    assert(R.move(r,"hall") and not R.move(r,"vault") and R.move(r,"east") and R.align(r,r.east_key))
+    assert(R.move(r,"hall") and R.move(r,"vault") and R.take(r,w,e.capacity))
+    assert(w.cargo==1 and w.value==R.value and not R.take(r,w,e.capacity))
+    local data=assert(checkpoint.capture(w,1))
+    local restored=assert(checkpoint.restore(data,pilot,catalog))
+    assert(restored.ruin.retrieved and restored.ruin.room=="entry")
+    assert(restored.cargo==1 and restored.value==R.value and e.inventory(restored)[1].kind==5)
+    data.ruin=nil -- profiles from the initial checkpoint implementation still resume
+    local older=assert(checkpoint.restore(data,pilot,catalog))
+    assert(not older.ruin.retrieved and older.cargo==0)
+    restored.outcome="abandoned"
+    assert(e.reward(restored)==0)
+end

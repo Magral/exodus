@@ -2,6 +2,7 @@
 -- input gestures, or transient visual effects.
 local expedition=require "world.expedition"
 local genesis=require "world.genesis"
+local ruins=require "world.ruins"
 local M={ max_bytes=8192 }
 local function in_range(x,a,b)
     return type(x)=="number" and x>=a and x<=b
@@ -17,6 +18,7 @@ function M.capture(w,ordinal)
         data.enemies[i]={e.x,e.y,e.hp,e.cooldown,e.active==true,e.windup or 0,e.recovery or 0,e.exposed==true}
     end
     data.scan=w.beacon and not w.beacon.taken and (w.beacon.scan or 0) or 0
+    if w.ruin then data.ruin=ruins.capture(w.ruin) end
     return data
 end
 function M.restore(data,p,catalog)
@@ -49,6 +51,10 @@ function M.restore(data,p,catalog)
             r.taken=true
             w.cargo,w.value=w.cargo+1,w.value+r.value
         end
+    end
+    if data.ruin then
+        if not w.ruin or not ruins.restore(w.ruin,data.ruin) then return end
+        if w.ruin.retrieved then w.cargo,w.value=w.cargo+1,w.value+ruins.value end
     end
     if w.cargo>expedition.capacity then return end
     if w.beacon and not w.beacon.taken then w.beacon.scan=data.scan end

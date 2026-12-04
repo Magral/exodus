@@ -4,6 +4,7 @@ local profile = require "persistence.profile"
 local storage = require "persistence.storage"
 local expedition = require "world.expedition"
 local loadout = require "world.loadout"
+local ruins = require "world.ruins"
 local checkpoint = require "world.checkpoint"
 local genesis = require "world.genesis"
 local joystick = require "ui.joystick"
@@ -89,12 +90,13 @@ local function check_release(self)
         probe(self,"VERSION CHECK result=%s",result)
     end)
 end
-local ship,map,landing,settle,draw_world
+local ship,map,landing,settle,draw_world,draw_ruin
 ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
     rect(self,640,422,650,290,color(.075,.13,.17))
     text(self,640,528,"КОРАБЛЬ",1.30)
     text(self,640,476,"Кредиты: "..self.profile.credits.."     ·     Вылазок: "..self.profile.expeditions,.92)
+    text(self,640,446,"Архивы руин: "..(self.profile.archives or 0),.64,color(.59,.77,.81))
     text(self,640,416,"БОЕВОЙ МОДУЛЬ",.72,color(.59,.77,.81))
     local current=loadout.id(self.profile.module)
     local module_notice=text(self,640,310,loadout.get(current).detail,.72,color(.66,.80,.83))
@@ -286,7 +288,7 @@ local function cargo_manifest(self,x,center_y,title)
     local w=self.world
     local rows=expedition.inventory(w)
     if #rows==0 then return end
-    local names={"Минералы","Материалы","Образцы","Данные маяка"}
+    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин"}
     local h=94+24*#rows
     local top=center_y+h/2
     panel(self,x,center_y,274,h)
@@ -335,6 +337,11 @@ local function draw_pause(self)
         self.world.outcome="abandoned"
         settle(self)
     end)
+end
+
+local function ruin_near(self)
+    local anchor,w=self.ruin_anchor,self.world
+    return anchor and w and w.ruin and (w.player.x-anchor.x)^2+(w.player.y-anchor.y)^2<=45^2
 end
 
 local function create_hud(self)
@@ -389,6 +396,11 @@ local function create_hud(self)
     local station=rect(self,0,0,7,7,GREEN)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
+    if self.ruin_anchor and self.world.ruin then
+        local ruins_mark=rect(self,0,0,7,7,color(.83,.64,.36))
+        gui.set_rotation(ruins_mark,vmath.vector3(0,0,45))
+        map_position(ruins_mark,self.ruin_anchor)
+    end
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
         ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark}
     -- Do not place the tap target inside Android's transient bottom system bar.
@@ -505,6 +517,12 @@ local function refresh(self,dt)
         end
     end
     local hud=self.hud
+    if hud.ruin_button then
+        local near=not not ruin_near(self)
+        gui.set_enabled(hud.ruin_button,near)
+        gui.set_enabled(hud.ruin_caption,near)
+        gui.set_enabled(hud.ruin_hint,not near)
+    end
     if hud.ice_marks then
         for _,mark in ipairs(hud.ice_marks) do
             if mark.visible and mark.resource.taken then
@@ -590,7 +608,7 @@ local function prepare_art(self,payload)
     self.art=self.art or dynamic.new("eridan_surface",surface.width,surface.height,{flip_vertically=false})
     if payload.surface then
         assert(dynamic.upload(self.art,payload.surface,self.world.surface_revision), "could not upload sector surface")
-        self.water_art=payload.water
+        self.water_art,self.ruin_anchor=payload.water,payload.ruin_anchor
     end
 end
 
@@ -626,6 +644,11 @@ draw_world=function(self)
     place(artwork(self,"ground_shadow",0,0,100,35),sx,sy,ss,12,-8)
     place(artwork(self,"ship",0,0,112,101),sx,sy,ss,0,8)
     text(self,sx,sy+62*ss,"Корабль",.65)
+    if self.ruin_anchor and self.world.ruin then
+        local x,y,scale=ground(self.ruin_anchor)
+        place(text(self,0,0,"Арка",.56,AMBER),x,y,scale*.56,0,43)
+        probe(self,"RUIN ANCHOR x=%.0f y=%.0f",self.ruin_anchor.x,self.ruin_anchor.y)
+    end
     for i,r in ipairs(self.world.resources) do
         if r.story=="beacon" then
             local x,y,scale=ground(r)
@@ -687,12 +710,95 @@ draw_world=function(self)
     gui.set_scale(self.view_root,vmath.vector3(viewport.zoom,viewport.zoom,1))
     create_hud(self)
     local hint=self.world.ice_shelves and "Радар: ромбы — жилы · пятна — провалы · жёлтый — маяк" or "Удерживайте и ведите палец"
-    text(self,555,80,hint,.57,MUTED)
+    local hint_node=text(self,555,80,hint,.57,MUTED)
+    if self.ruin_anchor and self.world.ruin then
+        self.hud.ruin_caption=button(self,640,80,254,"Войти в руины",function()
+            if self.state.paused or not ruin_near(self) then return end
+            release(self)
+            state.pause(self.state,true)
+            self.world.ruin.room="entry"
+            draw_ruin(self)
+        end)
+        self.hud.ruin_hint=hint_node
+        self.hud.ruin_button=self.buttons[#self.buttons].node
+    end
     self.stick_base=disc(self,joystick.radius*2,color(.065,.13,.17,.72))
     self.stick_thumb=disc(self,35,color(.51,.76,.76,.8))
     gui.set_enabled(self.stick_base,false)
     gui.set_enabled(self.stick_thumb,false)
     refresh(self)
+end
+local room_labels={entry="НАДПИСЬ ПОД АРКОЙ",hall="РАСПРЕДЕЛИТЕЛЬНАЯ",west="ЗАПАДНОЕ РЕЛЕ",
+    east="ВОСТОЧНОЕ РЕЛЕ",vault="ХРАНИЛИЩЕ"}
+draw_ruin=function(self,message)
+    local w=self.world
+    local r=w.ruin
+    frame(self,"РУИНЫ ЭРИДАНА IV")
+    panel(self,383,374,480,338)
+    panel(self,890,374,476,338)
+    text(self,383,505,room_labels[r.room],1.02,AMBER)
+    text(self,890,505,"ПЕРЕХОДЫ И ДЕЙСТВИЯ",.84,MUTED)
+    local function go(where)
+        local ok=ruins.move(r,where)
+        draw_ruin(self,not ok and "Печать держится: нужны оба реле." or nil)
+    end
+    local function record()
+        self.checkpoint_time=nil
+        return save_checkpoint(self)
+    end
+    local function status()
+        text(self,383,267,"Запад: "..(r.west and "включено" or "нет")..
+            " · Восток: "..(r.east and "включено" or "нет"),.65,r.west and r.east and GREEN or MUTED)
+    end
+    if r.room=="entry" then
+        text(self,383,429,"На плите сохранились два знака.",.78,WHITE)
+        text(self,383,378,"Западное реле: "..ruins.glyphs[r.west_key],.91,WHITE)
+        text(self,383,338,"Восточное реле: "..ruins.glyphs[r.east_key],.91,WHITE)
+        button(self,890,415,358,"В распределительную",function() go("hall") end)
+        status()
+    elseif r.room=="hall" then
+        text(self,383,413,"Два реле питают печать хранилища.",.78,WHITE)
+        status()
+        button(self,890,452,358,"К западному реле",function() go("west") end)
+        button(self,890,384,358,"К восточному реле",function() go("east") end)
+        button(self,890,316,358,"В хранилище",function() go("vault") end)
+        button(self,890,248,358,"Назад к надписи",function() go("entry") end)
+    elseif r.room=="west" or r.room=="east" then
+        text(self,383,411,"Выберите знак с плиты у входа.",.78,WHITE)
+        status()
+        for index,name in ipairs(ruins.glyphs) do
+            local glyph=index
+            button(self,890,452-(index-1)*68,358,name,function()
+                if not ruins.align(r,glyph) then
+                    draw_ruin(self,"Реле не откликнулось.")
+                else
+                    local saved=record()
+                    draw_ruin(self,saved and "Реле включено." or "Реле включено. Запись недоступна.")
+                end
+            end)
+        end
+        button(self,890,248,358,"В распределительную",function() go("hall") end)
+    else
+        local detail=r.retrieved and "Архив уже в рюкзаке." or "Архив займёт одно место в рюкзаке."
+        text(self,383,411,detail,.78,WHITE)
+        text(self,383,361,"Доставка: "..ruins.value.." кр.",.91,AMBER)
+        if not r.retrieved then
+            button(self,890,415,358,"Забрать архив",function()
+                local ok=ruins.take(r,w,expedition.capacity)
+                local saved=ok and record()
+                if ok then probe(self,"RUIN ARCHIVE cargo=%d value=%d",w.cargo,w.value) end
+                draw_ruin(self,not ok and "Рюкзак заполнен."
+                    or saved and "Архив в рюкзаке. Доставьте его на корабль." or "Архив в рюкзаке. Запись недоступна.")
+            end)
+        end
+        button(self,890,337,358,"В распределительную",function() go("hall") end)
+    end
+    if message then text(self,640,184,message,.74,AMBER) end
+    button(self,640,123,340,"На поверхность",function()
+        state.pause(self.state,false)
+        draw_world(self)
+    end)
+    probe(self,"RUIN ROOM %s",r.room)
 end
 local function prepare_landing(self,w,restored)
     assert(state.transition(self.state,"LOADING"))
@@ -719,7 +825,7 @@ local function prepare_landing(self,w,restored)
             end
         end
         if not self.art or not self.art.ready or self.art.revision~=self.world.surface_revision then
-            result.surface,result.water=surface.rasterize(self.world,coroutine.yield)
+            result.surface,result.water,result.ruin_anchor=surface.rasterize(self.world,coroutine.yield)
         end
         return result
     end)
@@ -785,6 +891,9 @@ settle=function(self)
     local candidate=profile.copy(self.profile)
     candidate.credits=math.min(2147483646,candidate.credits+reward)
     candidate.active=nil
+    if extracted and w.ruin and w.ruin.retrieved then
+        candidate.archives=math.min(2147483646,candidate.archives+1)
+    end
     local function bank()
         if confirmed then return true end
         local ok,mirrored=storage.save(candidate,true)
@@ -897,7 +1006,7 @@ end
 local function press(self,source,a)
     if self.pointer or not a.x or not a.y then return end
     for _,button in ipairs(self.buttons) do
-        if gui.pick_node(button.node,a.x,a.y) then button.fn(); return true end
+        if gui.is_enabled(button.node) and gui.pick_node(button.node,a.x,a.y) then button.fn(); return true end
     end
     if self.state.paused or not self.stick_base or not a.screen_x or not a.screen_y then return end
     local pos=gui.screen_to_local(self.stick_base,v(a.screen_x,a.screen_y))
