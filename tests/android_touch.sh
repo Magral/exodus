@@ -402,11 +402,27 @@ wait_log "RUIN ARCHIVE cargo=2 value=24"
 adb exec-out screencap -p > "$reports/$phase-archive.png"
 tap 640 123
 wait_log "RUIN ANCHOR x=390 y=246" 2
-swipe 490 240 2850
-if ! wait_marker "SETTLEMENT outcome=extracted reward=24" 1 4; then
-    swipe 490 240 850
-fi
-wait_log "SETTLEMENT outcome=extracted reward=24"
+# Extraction needs 1.5 s inside the pad, not merely crossing it.
+# The same physical swipe can overshoot on a faster Android runner.
+for _ in {1..5}; do
+    position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
+        sub(/.*STOP x=/, ""); x=$1
+    }' "$log")
+    if ((position >= 79 && position <= 141)); then break; fi
+    distance=$((110-position))
+    from=240 to=490
+    if ((distance < 0)); then
+        distance=$((-distance))
+        from=490 to=240
+    fi
+    duration=$((distance*7))
+    if ((duration < 350)); then duration=350; fi
+    if ((duration > 1500)); then duration=1500; fi
+    stops=$(grep -Fc 'EXODUS TOUCH STOP x=' "$log" || true)
+    swipe "$from" "$to" "$duration"
+    wait_log "STOP x=" "$((stops+1))"
+done
+wait_log "SETTLEMENT outcome=extracted reward=24" 1 12
 wait_log "SAVED credits=24 expeditions=1"
 wait_log "TERMINAL BACKUP saved=true"
 finish_probe
