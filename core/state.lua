@@ -1,7 +1,7 @@
 local M = {}
 local edges = {
     BOOT = { SHIP = true },
-    SHIP = { STAR_MAP = true },
+    SHIP = { STAR_MAP = true, LOADING = true },
     STAR_MAP = { SHIP = true, LOADING = true },
     LOADING = { EXPEDITION = true, SHIP = true },
     EXPEDITION = { EXTRACTION = true, DEATH = true },

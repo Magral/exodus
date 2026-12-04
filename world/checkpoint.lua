@@ -1,0 +1,69 @@
+-- Restore mutable state onto a fresh, deterministic sector. Never persist assets,
+-- input gestures, or transient visual effects.
+local expedition=require "world.expedition"
+local genesis=require "world.genesis"
+local M={ max_bytes=8192 }
+local function in_range(x,a,b)
+    return type(x)=="number" and x>=a and x<=b
+end
+function M.capture(w,ordinal)
+    if w.outcome or not w.planet then return end
+    local p=w.player
+    local data={version=1,ordinal=ordinal,planet=w.planet.id,seed=w.seed,module=w.module,
+        time=w.time,threat=w.threat,extraction=w.extraction,
+        player={p.x,p.y,p.hp,p.shield,p.cooldown}, taken={}, enemies={}}
+    for i,r in ipairs(w.resources) do data.taken[i]=r.taken==true end
+    for i,e in ipairs(w.enemies) do
+        data.enemies[i]={e.x,e.y,e.hp,e.cooldown,e.active==true,e.windup or 0,e.recovery or 0,e.exposed==true}
+    end
+    data.scan=w.beacon and not w.beacon.taken and (w.beacon.scan or 0) or 0
+    return data
+end
+function M.restore(data,p,catalog)
+    if type(data)~="table" or data.version~=1 or data.ordinal~=p.expeditions or p.expeditions==0
+        or type(data.planet)~="string" or data.module~=(p.module or "pulse") then return end
+    local planet
+    for _,system in ipairs(catalog) do
+        for _,entry in ipairs(system.planets) do
+            if entry.id==data.planet and entry.landable then planet=entry; break end
+        end
+        if planet then break end
+    end
+    if not planet or data.seed~=genesis.expedition_seed(p.seed,planet,p.expeditions) then return end
+    local w=expedition.new(data.seed,planet,data.module)
+    local pl=data.player
+    if type(pl)~="table" or not in_range(pl[1],20,expedition.width-20)
+        or not in_range(pl[2],20,expedition.height-20)
+        or not in_range(pl[3],0,expedition.max_hp) or pl[3]==0
+        or not in_range(pl[4],0,expedition.max_shield) or not in_range(pl[5],0,1)
+        or not in_range(data.time,0,2147483646) or not in_range(data.threat,0,1)
+        or not in_range(data.extraction,0,w.extract_time) or data.extraction==w.extract_time
+        or not in_range(data.scan,0,expedition.beacon_scan_seconds)
+        or type(data.taken)~="table" or #data.taken~=#w.resources
+        or type(data.enemies)~="table" or #data.enemies~=#w.enemies then return end
+    w.time,w.threat,w.extraction=data.time,data.threat,data.extraction
+    w.player.x,w.player.y,w.player.hp,w.player.shield,w.player.cooldown=pl[1],pl[2],pl[3],pl[4],pl[5]
+    for i,r in ipairs(w.resources) do
+        if type(data.taken[i])~="boolean" then return end
+        if data.taken[i] then
+            r.taken=true
+            w.cargo,w.value=w.cargo+1,w.value+r.value
+        end
+    end
+    if w.cargo>expedition.capacity then return end
+    if w.beacon and not w.beacon.taken then w.beacon.scan=data.scan end
+    for i,e in ipairs(w.enemies) do
+        local row=data.enemies[i]
+        if type(row)~="table" or not in_range(row[1],20,expedition.width-20)
+            or not in_range(row[2],20,expedition.height-20)
+            or not in_range(row[3],0,e.hp) or not in_range(row[4],0,1)
+            or type(row[5])~="boolean" or not in_range(row[6],0,e.windup_total or 0)
+            or not in_range(row[7],0,expedition.counter_seconds) or type(row[8])~="boolean" then return end
+        e.x,e.y,e.hp,e.cooldown,e.active=row[1],row[2],row[3],row[4],row[5]
+        e.windup=row[6]>0 and row[6] or nil
+        e.recovery=row[7]>0 and row[7] or nil
+        e.exposed=row[8] and true or nil
+    end
+    return w
+end
+return M

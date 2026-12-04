@@ -4,6 +4,7 @@ local profile = require "persistence.profile"
 local storage = require "persistence.storage"
 local expedition = require "world.expedition"
 local loadout = require "world.loadout"
+local checkpoint = require "world.checkpoint"
 local genesis = require "world.genesis"
 local joystick = require "ui.joystick"
 local dynamic = require "visual_core.dynamic_texture"
@@ -61,7 +62,9 @@ local function clear(self)
 end
 local function button(self,x,y,w,label,fn)
     local n=rect(self,x,y,w,62,color(.11,.29,.36))
-    text(self,x,y,label,.95); self.buttons[#self.buttons+1]={node=n,fn=fn}
+    local caption=text(self,x,y,label,.95)
+    self.buttons[#self.buttons+1]={node=n,fn=fn}
+    return caption
 end
 local function frame(self,title)
     clear(self)
@@ -258,16 +261,38 @@ local function readout(node,value)
     if gui.get_text(node)~=value then gui.set_text(node,value) end
 end
 
+local function encode_checkpoint(w,ordinal)
+    local data=checkpoint.capture(w,ordinal)
+    if not data then return end
+    local ok,encoded=pcall(json.encode,data)
+    if ok and type(encoded)=="string" and #encoded<=checkpoint.max_bytes then return encoded end
+end
+local function save_checkpoint(self)
+    local w=self.world
+    if self.state.current~="EXPEDITION" or not w or w.outcome then return false end
+    if w.time==self.checkpoint_time then return true end
+    local data=encode_checkpoint(w,self.profile.expeditions)
+    if not data then return false end
+    local candidate=profile.copy(self.profile)
+    candidate.active=data
+    if not storage.save(candidate) then return false end
+    self.profile=candidate
+    self.checkpoint_time=w.time
+    probe(self,"CHECKPOINT cargo=%d x=%.1f",w.cargo,w.player.x)
+    return true
+end
+
 local function draw_pause(self)
     release(self)
     state.pause(self.state,true)
+    local saved=save_checkpoint(self)
     probe(self,"PAUSE x=%.1f",self.world.player.x)
     local first_overlay, world_buttons=#self.nodes+1,self.buttons
     self.buttons={}
     rect(self,640,360,1280,720,color(.01,.02,.03,.78))
-    panel(self,640,360,418,216)
+    panel(self,640,337,418,246)
     text(self,640,422,"ПАУЗА",1.3,WHITE)
-    text(self,640,375,"Экспедиция остановлена",.75,MUTED)
+    text(self,640,375,saved and "Экспедиция сохранена" or "Не удалось обновить сохранение",.66,MUTED)
     button(self,640,316,302,"Продолжить",function()
         for i=#self.nodes,first_overlay,-1 do
             gui.delete_node(self.nodes[i])
@@ -276,6 +301,19 @@ local function draw_pause(self)
         self.buttons=world_buttons
         state.pause(self.state,false)
         probe(self,"RESUME x=%.1f",self.world.player.x)
+    end)
+    local armed=false
+    local abandon
+    abandon=button(self,640,247,302,"Прервать вылазку",function()
+        if not armed then
+            armed=true
+            gui.set_text(abandon,"Потерять груз и выйти?")
+            gui.set_scale(abandon,vmath.vector3(.75,.75,1))
+            return
+        end
+        state.pause(self.state,false)
+        self.world.outcome="abandoned"
+        settle(self)
     end)
 end
 
@@ -636,19 +674,15 @@ draw_world=function(self)
     gui.set_enabled(self.stick_thumb,false)
     refresh(self)
 end
-landing=function(self)
-    local planet=self.catalog[self.system_index].planets[self.planet_index]
-    if not planet.landable then return false end
-    local candidate=profile.copy(self.profile)
-    candidate.expeditions=candidate.expeditions+1
-    if not storage.save(candidate) then
-        gui.set_text(self.notice,"Ошибка сохранения. Повторите попытку."); return false
-    end
-    self.profile=candidate
+local function prepare_landing(self,w,restored)
     assert(state.transition(self.state,"LOADING"))
-    self.world=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module)
+    self.world=w
+    self.restored=restored
+    self.checkpoint_time=w.time
+    self.checkpoint_attempt=w.time
+    local planet=w.planet
     self.world.surface_revision=planet.id..":"..self.world.seed
-    frame(self,"ПОДГОТОВКА ВЫСАДКИ")
+    frame(self,restored and "ВОССТАНОВЛЕНИЕ ЭКСПЕДИЦИИ" or "ПОДГОТОВКА ВЫСАДКИ")
     text(self,640,402,planet.name,1.20,WHITE)
     text(self,640,350,"Сканируем рельеф сектора…",.78,MUTED)
     self.scan_slice=0
@@ -669,6 +703,19 @@ landing=function(self)
         end
         return result
     end)
+end
+landing=function(self)
+    local planet=self.catalog[self.system_index].planets[self.planet_index]
+    if not planet.landable then return false end
+    local candidate=profile.copy(self.profile)
+    candidate.expeditions=candidate.expeditions+1
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module)
+    candidate.active=encode_checkpoint(w,candidate.expeditions)
+    if not candidate.active or not storage.save(candidate) then
+        gui.set_text(self.notice,"Ошибка сохранения. Повторите попытку."); return false
+    end
+    self.profile=candidate
+    prepare_landing(self,w,false)
     return true
 end
 local function load_sector(self)
@@ -692,12 +739,18 @@ local function load_sector(self)
     draw_world(self)
     probe(self,"LANDED seed=%d planet=%s biome=%s",self.world.seed,self.world.planet.id,self.world.planet.biome)
     probe(self,"MODULE ACTIVE id=%s",self.world.module)
+    if self.restored then
+        probe(self,"RESTORED cargo=%d x=%.1f",self.world.cargo,self.world.player.x)
+        self.restored=nil
+        draw_pause(self)
+    end
 end
 settle=function(self)
     local w=self.world
     assert(state.transition(self.state,w.outcome=="extracted" and "EXTRACTION" or "DEATH"))
     assert(state.transition(self.state,"SETTLEMENT"))
-    frame(self,w.outcome=="extracted" and "ЭВАКУАЦИЯ УСПЕШНА" or "ЭКСПЕДИЦИЯ ПРОВАЛЕНА")
+    frame(self,w.outcome=="extracted" and "ЭВАКУАЦИЯ УСПЕШНА"
+        or w.outcome=="abandoned" and "ВЫЛАЗКА ПРЕРВАНА" or "ЭКСПЕДИЦИЯ ПРОВАЛЕНА")
     local reward=expedition.reward(w)
     probe(self,"SETTLEMENT outcome=%s reward=%d",w.outcome,reward)
     local extracted=w.outcome=="extracted"
@@ -707,13 +760,14 @@ settle=function(self)
         text(self,640,351,"Данные маяка на борту",.80,AMBER)
     end
     local notice=text(self,640,310,"",.8)
-    local confirmed=not extracted
+    local confirmed=false
     local candidate=profile.copy(self.profile)
     candidate.credits=math.min(2147483646,candidate.credits+reward)
+    candidate.active=nil
     local function bank()
         if confirmed then return true end
         if not storage.save(candidate) then
-            gui.set_text(payout,"Награда ещё не зачислена: "..reward)
+            if extracted then gui.set_text(payout,"Награда ещё не зачислена: "..reward) end
             gui.set_text(notice,"Не удалось сохранить. Нажмите «На корабль» ещё раз.")
             return false
         end
@@ -737,7 +791,11 @@ local function step_frame(self,dt)
     if self.state.current~="EXPEDITION" or self.state.paused then return end
     clock.advance(self.clock,dt,function(fixed) expedition.step(self.world,fixed) end)
     refresh(self,dt)
-    if self.world.outcome then settle(self) end
+    if self.world.outcome then settle(self)
+    elseif self.world.time-self.checkpoint_attempt>=15 then
+        self.checkpoint_attempt=self.world.time
+        save_checkpoint(self)
+    end
 end
 local function smoke(self)
     local initial=self.profile.credits
@@ -765,7 +823,7 @@ local function smoke(self)
     settle(self)
     assert(self.profile.credits==initial+reward)
     local loaded=assert(storage.load())
-    assert(loaded.credits==self.profile.credits and loaded.expeditions==self.profile.expeditions)
+    assert(loaded.credits==self.profile.credits and loaded.expeditions==self.profile.expeditions and not loaded.active)
     local confirm=self.confirm
     assert(confirm() and not confirm())
     assert(assert(storage.load()).revision==loaded.revision)
@@ -785,9 +843,17 @@ function init(self)
     window.set_listener(function(instance,event)
         if event==window.WINDOW_EVENT_FOCUS_LOST or event==window.WINDOW_EVENT_RESIZED then
             release(instance)
+            if event==window.WINDOW_EVENT_FOCUS_LOST then save_checkpoint(instance) end
         end
     end)
     self.smoke=sys.get_config_int("exodus.smoke",0)==1
+    local raw=self.profile.active
+    if not self.smoke and type(raw)=="string" and #raw<=checkpoint.max_bytes then
+        local ok,data=pcall(json.decode,raw)
+        local restored=ok and checkpoint.restore(data,self.profile,self.catalog)
+        if restored then prepare_landing(self,restored,true)
+        else text(self,640,105,"Не удалось восстановить вылазку. Кредиты сохранены.",.66,MUTED) end
+    end
     print("EXODUS: bootstrap ready; state="..self.state.current)
     probe(self,"READY credits=%d expeditions=%d module=%s",self.profile.credits,self.profile.expeditions,loadout.id(self.profile.module))
 end
