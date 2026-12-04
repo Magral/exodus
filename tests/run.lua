@@ -54,12 +54,23 @@ assert(guard.family=="sentinel")
 e.step(guarded,1/30)
 assert(guard.windup and guarded.player.shield==e.max_shield)
 for _=1,20 do e.step(guarded,1/30) end
-assert(guarded.player.shield<e.max_shield)
+assert(guarded.player.shield<e.max_shield and not guard.exposed)
 local dodged,other=encounter(21)
 e.step(dodged,1/30)
 e.drive(dodged,-1,0)
 for _=1,52 do e.step(dodged,1/30) end
 assert(dodged.player.shield==e.max_shield and not other.active)
+local countered,open_guard=encounter(21)
+e.step(countered,1/30)
+countered.player.x=open_guard.x-65
+for _=1,20 do e.step(countered,1/30) end
+assert(open_guard.exposed and open_guard.recovery>0 and countered.player.shield==e.max_shield)
+countered.player.cooldown=0
+local old_hp=open_guard.hp
+e.step(countered,1/30)
+assert(old_hp-open_guard.hp==18 and not open_guard.exposed and countered.shot.counter)
+for _=1,5 do e.step(countered,1/30) end
+assert(not countered.shot)
 local stick=require "ui.joystick"
 local x,y,dx,dy=stick.sample(100,200,105,205)
 assert(x==0 and y==0 and dx==0 and dy==0)

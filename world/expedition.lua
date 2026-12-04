@@ -105,6 +105,8 @@ local function collect(w,r)
     w.value=w.value+r.value
 end
 M.beacon_scan_seconds=1.15
+M.counter_seconds=.60
+M.impact_seconds=.13
 local function hurt(player,damage)
     local absorb=math.min(player.shield,damage)
     player.shield=player.shield-absorb
@@ -118,13 +120,23 @@ local function territorial_enemy(e,p,threat,dt,d,shelves)
         if e.windup<=0 then
             e.windup=nil
             e.cooldown=.85
-            if clear and d<=kind.reach^2 then hurt(p,kind.damage+6*threat) end
+            if clear and d<=kind.reach^2 then
+                hurt(p,kind.damage+6*threat)
+            else
+                e.recovery=M.counter_seconds
+                e.exposed=true
+            end
         end
         return d
     end
     e.cooldown=math.max(0,e.cooldown-dt)
     local player_home=dist2(p,e.home)
     if e.active and player_home>kind.leash^2 then e.active=false end
+    if e.recovery then
+        e.recovery=e.recovery-dt
+        if e.recovery>0 then return d end
+        e.recovery,e.exposed=nil,nil
+    end
     if not e.active and clear and d<=kind.aggro^2 and player_home<=kind.leash^2 then e.active=true end
     if not e.active then
         move(e,e.home.x,e.home.y,e.speed*.72,dt,shelves)
@@ -142,7 +154,7 @@ function M.step(w, dt)
     local previous_x,previous_y=p.x,p.y
     w.time = w.time+dt
     w.threat = clamp(w.time/150 + w.cargo*.045,0,1)
-    w.shot = nil
+    if w.shot and w.time>=w.shot.until_time then w.shot=nil end
     if w.axis_x then
         local x=clamp(p.x + w.axis_x*w.speed*dt,20,M.width-20)
         local y=clamp(p.y + w.axis_y*w.speed*dt,20,M.height-20)
@@ -202,9 +214,11 @@ function M.step(w, dt)
             end
         end
     end
-    if nearest and p.cooldown <= 0 then
-        nearest.hp=math.max(0,nearest.hp-12)
-        w.shot={x=nearest.x,y=nearest.y}
+    if nearest and p.cooldown <= 0 and p.hp>0 then
+        local counter=nearest.exposed==true
+        nearest.hp=math.max(0,nearest.hp-(counter and 18 or 12))
+        nearest.exposed=nil
+        w.shot={x=nearest.x,y=nearest.y,counter=counter,until_time=w.time+M.impact_seconds}
         p.cooldown=.46
     end
     if p.hp <= 0 then w.outcome="dead"; w.extraction=0; return end
