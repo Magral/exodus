@@ -197,6 +197,7 @@ land() {
     adb exec-out screencap -p > "$reports/$phase-map.png"
     tap 810 200
     wait_log "LANDED seed=" 1 40
+    wait_log "FAUNA TEXTURE preset=fauna slot=fauna"
     sleep 1
     adb exec-out screencap -p > "$reports/$phase-expedition.png"
 }
@@ -249,6 +250,7 @@ tap 810 200
 wait_log "LANDED seed=" 2 40
 grep -Eq 'EXODUS TOUCH LANDED seed=[0-9]+ planet=1:2 biome=frozen' "$log" ||
     report_error "Second landing was not on the frozen Eridan II"
+wait_log "FAUNA TEXTURE preset=ice_fauna slot=fauna"
 wait_log "ICE RADAR veins=3 hazards=10"
 wait_log "ICE WEATHER banks=12"
 wait_log "ICE BEACON x="

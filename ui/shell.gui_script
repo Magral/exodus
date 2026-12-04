@@ -459,19 +459,25 @@ end
 
 local cargo_ids={"cargo_mineral","cargo_metal","cargo_flora"}
 local actor_ids={"ship","suit","fauna","ground_shadow",cargo_ids[1],cargo_ids[2],cargo_ids[3]}
-local function scene_actor_ids(self)
-    if not self.world.ice_shelves then return actor_ids end
-    local ids={}
-    for _,id in ipairs(actor_ids) do ids[#ids+1]=id=="fauna" and "ice_fauna" or id end
-    return ids
+-- A sector has one active fauna preset. Replace its pixels in the existing
+-- slot so switching planets cannot exhaust the GUI's fixed texture budget.
+local function actor_source(self,id)
+    if id=="fauna" and self.world.ice_shelves then return "ice_fauna" end
+    return id
+end
+local function actor_needs_upload(self,id,source)
+    local tex=self.art_actors and self.art_actors[id]
+    return not tex or not tex.ready or tex.revision~=source
 end
 local function prepare_art(self,payload)
     self.art_actors=self.art_actors or {}
-    for _,id in ipairs(scene_actor_ids(self)) do
-        if not self.art_actors[id] then
-            local tex=dynamic.new(id,actors.size,actors.size,{flip_vertically=false})
-            assert(dynamic.upload(tex,payload[id],1), "could not upload " .. id)
+    for _,id in ipairs(actor_ids) do
+        local source=actor_source(self,id)
+        if actor_needs_upload(self,id,source) then
+            local tex=self.art_actors[id] or dynamic.new(id,actors.size,actors.size,{flip_vertically=false})
+            assert(dynamic.upload(tex,payload[id],source), "could not upload " .. source)
             self.art_actors[id]=tex
+            if id=="fauna" then probe(self,"FAUNA TEXTURE preset=%s slot=fauna",source) end
         end
     end
     self.art=self.art or dynamic.new("eridan_surface",surface.width,surface.height,{flip_vertically=false})
@@ -542,7 +548,6 @@ draw_world=function(self)
     for i,e in ipairs(self.world.enemies) do
         local sentinel=e.family=="sentinel"
         local drifter=e.family=="drifter"
-        local cold=self.world.ice_shelves~=nil
         local warning
         if e.reach then
             warning=disc(self,e.reach*2,color(1,.38,.22,0))
@@ -553,7 +558,7 @@ draw_world=function(self)
         self.enemies[i]={
             warning=warning,
             shadow=artwork(self,"ground_shadow",0,0,sentinel and 43 or 33,15),
-            sprite=artwork(self,cold and "ice_fauna" or "fauna",0,0,
+            sprite=artwork(self,"fauna",0,0,
                 drifter and 28 or (sentinel and 49 or 37+i%3*3),
                 drifter and 25 or (sentinel and 39 or 33+i%3*3),
                 drifter and color(.60,.90,.68) or (sentinel and color(.72,.86,1) or nil))
@@ -598,10 +603,11 @@ landing=function(self)
     gui.set_size(self.scan_progress,v(8,5))
     self.scan=coroutine.create(function()
         local result={}
-        for _,id in ipairs(scene_actor_ids(self)) do
-            if not self.art_actors or not self.art_actors[id] then
+        for _,id in ipairs(actor_ids) do
+            local source=actor_source(self,id)
+            if actor_needs_upload(self,id,source) then
                 coroutine.yield()
-                result[id]=actors.rasterize(id)
+                result[id]=actors.rasterize(source)
             end
         end
         if not self.art or not self.art.ready or self.art.revision~=self.world.surface_revision then
