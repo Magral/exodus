@@ -3,7 +3,7 @@ local random = require "visual_core.random"
 local navigation = require "world.sector_navigation"
 local loadout = require "world.loadout"
 local ruins = require "world.ruins"
-local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5 }
+local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5, extract_radius = 44 }
 local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
     sentinel = { hp=48, speed=.76, reach=38, charge=.63, aggro=122, leash=180, damage=12 }
@@ -241,7 +241,7 @@ function M.step(w, dt)
         p.cooldown=kit.cooldown
     end
     if p.hp <= 0 then w.outcome="dead"; w.extraction=0; return end
-    if w.cargo > 0 and dist2(p,w.ship)<=44^2 then
+    if w.cargo > 0 and dist2(p,w.ship)<=M.extract_radius^2 then
         w.extraction=w.extraction+dt
         if w.extraction>=w.extract_time then w.outcome="extracted" end
     else w.extraction=0 end
