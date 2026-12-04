@@ -14,7 +14,8 @@ function M.valid(p)
 end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits,
-        revision = p.revision, expeditions = p.expeditions, module = loadout.id(p.module) }
+        revision = p.revision, expeditions = p.expeditions, module = loadout.id(p.module),
+        active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
 end
 function M.migrate(p)
     if M.valid(p) then return p end

@@ -256,3 +256,29 @@ for _=1,24 do exp.step(fauna,1/30) end
 assert(fauna.player.shield<exp.max_shield)
 
 print("EXODUS: Lua regression OK")
+
+-- An ice checkpoint resumes the same route, cargo and suit conditions.
+do
+    local checkpoint=require "world.checkpoint"
+    local g=require "world.genesis"
+    local p=profile.new(4322)
+    p.expeditions,p.module=2,"arc"
+    local catalog=g.catalog(p.seed)
+    local ice=catalog[1].planets[2]
+    local w=e.new(g.expedition_seed(p.seed,ice,p.expeditions),ice,p.module)
+    e.target(w,245,255)
+    for _=1,90 do e.step(w,1/30) end
+    w.player.shield=32
+    assert(w.cargo==1 and w.value==8 and w.beacon==w.resources[#w.resources])
+    local data=assert(checkpoint.capture(w,p.expeditions))
+    local restored=assert(checkpoint.restore(data,p,catalog))
+    assert(restored.module=="arc" and restored.resources[1].taken and restored.value==8)
+    assert(restored.player.x==w.player.x and restored.player.shield==32 and not restored.target_x)
+    for _=1,60 do e.step(restored,1/30) end
+    assert(restored.cargo==1)
+    e.target(restored,e.ship_x,e.ship_y)
+    for _=1,150 do e.step(restored,1/30) end
+    assert(e.reward(restored)==8 and not checkpoint.capture(restored,p.expeditions))
+    data.seed=data.seed+1
+    assert(not checkpoint.restore(data,p,catalog))
+end

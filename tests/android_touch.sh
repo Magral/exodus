@@ -297,5 +297,21 @@ if ! grep -Eq "$pickup_pattern" "$log"; then
 fi
 grep -Eq "$pickup_pattern" "$log" || report_error "The first resource was not collected in 20:9"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
+tap 1108 80
+wait_log "CHECKPOINT cargo=1 x="
+sleep 1
+saved_x=$(awk -F 'x=' '/EXODUS TOUCH CHECKPOINT cargo=1 x=/ { value=$2 } END { print value }' "$log")
+test -n "$saved_x"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: 16:9 and 20:9, pause, pickup, evacuation and restart before dismissing the results'
+
+start_phase landscape-20x9-restore 720x1600 1600 720 "READY credits=14 expeditions=3 module=arc"
+wait_log "RESTORED cargo=1 x=$saved_x" 1 40
+wait_log "PAUSE x=$saved_x"
+adb exec-out screencap -p > "$reports/$phase-checkpoint.png"
+tap 640 316
+wait_log "RESUME x=$saved_x"
+swipe 340 90 1320
+wait_log "SETTLEMENT outcome=extracted reward=6" 1 25
+wait_log "SAVED credits=20 expeditions=3"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, restarts after extraction and from a loaded checkpoint'
