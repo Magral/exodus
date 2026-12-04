@@ -32,12 +32,36 @@ local function block(paint,x,y,w,h,seed)
     poly(paint,{{x,y},{x+w,y},{x+w-1,y+1},{x+1,y+2}},145,139,112,.77)
     poly(paint,{{x+1,y+h-2},{x+w,y+h-1},{x+w,y+h},{x,y+h}},25,31,28,.53)
 end
-function M.find_arch(clear,seed)
-    local spots={{188,103},{220,98},{251,105},{153,92},{280,171},{316,184},{342,107},{117,178}}
-    for i=1,#spots do
-        local c=spots[(i+seed%#spots-1)%#spots+1]
-        if clear(c[1],c[2]-15,55) then return c[1],c[2] end
+-- Stage both silhouettes inside the first camera view, with open ground for pickups.
+-- A crowded seed can move the pool to another bank or keep the distant fallback.
+local basins={{365,145},{348,105},{365,188},{388,158},{338,160},{388,112},{299,127},{307,113},{383,177},{312,208}}
+local arches={{195,132},{215,145},{182,152},{225,167},{159,153},{264,148},{196,193}}
+function M.compose(clear,seed)
+    local function arch(bx,by)
+        for i=1,#arches do
+            local c=arches[(i+seed%#arches-1)%#arches+1]
+            local x,y=c[1],c[2]
+            local separate=x+98<bx or y+14<by-58 or y-72>by+36
+            if separate and clear(x,y-25,59) and clear(x,y,48) then return x,y end
+        end
     end
+    for i=1,#basins do
+        local c=basins[(i+seed%#basins-1)%#basins+1]
+        local x,y=c[1],c[2]
+        if clear(x-29,y-40,29) and clear(x-72,y-24,33) and
+            clear(x-51,y,27) and clear(x,y,36) and clear(x+47,y,31) then
+            local ax,ay=arch(x,y)
+            if ax then return ax,ay,x,y end
+        end
+    end
+    local x,y=arch(519,235)
+    if not x then
+        -- Tight ground may only allow a smaller clearing on the outer trail.
+        for _,c in ipairs({{280,171},{316,184},{188,103},{251,105},{342,107},{117,178}}) do
+            if clear(c[1],c[2]-15,55) then x,y=c[1],c[2]; break end
+        end
+    end
+    return x,y,519,235
 end
 function M.arch(paint,ellipse,x,y,rng)
     ellipse(x+8,y+7,63,18,14,20,16,.91)

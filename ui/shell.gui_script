@@ -384,8 +384,9 @@ local function refresh(self,dt)
     local moved = self.actor_x and math.abs(px-self.actor_x) > .05
     if moved then self.actor_facing=px>self.actor_x and 1 or -1 end
     self.actor_x=px
-    place(self.player,px,py,ps,0,3)
-    gui.set_scale(self.player,vmath.vector3(ps*self.actor_facing,ps,1))
+    local figure=ps*(w.ice_shelves and 1 or 1.20)
+    place(self.player,px,py,figure,0,3)
+    gui.set_scale(self.player,vmath.vector3(figure*self.actor_facing,figure,1))
     place(self.player_shadow,px,py,ps,3,-11)
     for i,r in ipairs(w.resources) do
         local nodes=self.resources[i]
