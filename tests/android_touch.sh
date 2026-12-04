@@ -465,13 +465,31 @@ fi
 finish_probe
 start_phase landscape-16x9-resonator-reopen 540x960 960 540 "READY credits=6 expeditions=1 module=resonator"
 finish_probe
-# Continue from the known ship profile to the distinct station on Eridan II.
+open_eridan_ii_after_cold_start() {
+    tap 640 225
+    wait_log "MAP"
+    wait_log "PLANET system=1 orbit=4 landable=true"
+    sleep 1
+    focused_game || report_error "Lost game focus before selecting Eridan II"
+    # Both station phases boot the 960x540 probe with the API 35 navigation
+    # inset. Use the center of the visible second row (x=353, y=195) rather
+    # than the edge predicted by the full-display FIT calculation.
+    adb shell input touchscreen tap 353 195
+    if ! wait_marker "PLANET system=1 orbit=2 landable=true" 1 7; then
+        focused_game || report_error "Lost game focus while selecting Eridan II"
+        tap 426 465
+        wait_log "PLANET system=1 orbit=2 landable=true"
+    fi
+    wait_log "ORBIT ART planet=1:2"
+}
+# Continue from the known ship profile into the first Eridan II contract.
 start_phase landscape-16x9-station 540x960 960 540 "READY credits=6 expeditions=1 module=resonator"
-tap 640 225
-wait_log "MAP"
-tap 426 465
-wait_log "ORBIT ART planet=1:2"
-tap 810 200
+open_eridan_ii_after_cold_start
+tap 1090 200
+wait_log "CONTRACT BRIEF eridan_signal"
+adb exec-out screencap -p > "$reports/$phase-briefing.png"
+tap 806 160
+wait_log "CONTRACT ACTIVE eridan_signal"
 wait_log "LANDED seed=1636322549 planet=1:2 biome=frozen" 1 40
 wait_log "STATION ANCHOR x=438 y=255"
 station_move_x() {
@@ -500,6 +518,35 @@ station_move_x() {
     }' "$log")
     ((position >= target-margin && position <= target+margin)) ||
         report_error "Station route did not reach x=$target (x=$position)"
+}
+station_move_y() {
+    local target=$1 margin=$2 position distance from to duration stops ax ay bx by
+    for _ in {1..6}; do
+        position=$(awk 'END { print int(y) } /EXODUS TOUCH STOP x=/ {
+            sub(/.* y=/, ""); y=$1
+        }' "$log")
+        if ((position >= target-margin && position <= target+margin)); then return; fi
+        if ((position == 0)); then position=255; fi
+        distance=$((target-position))
+        from=355 to=605
+        if ((distance < 0)); then
+            distance=$((-distance))
+            to=105
+        fi
+        duration=$((distance*6))
+        if ((duration < 130)); then duration=130; fi
+        if ((duration > 750)); then duration=750; fi
+        read -r ax ay < <(point 250 "$from")
+        read -r bx by < <(point 250 "$to")
+        stops=$(grep -Fc 'EXODUS TOUCH STOP x=' "$log" || true)
+        adb shell input touchscreen swipe "$ax" "$ay" "$bx" "$by" "$duration"
+        wait_log "STOP x=" "$((stops+1))"
+    done
+    position=$(awk 'END { print int(y) } /EXODUS TOUCH STOP x=/ {
+        sub(/.* y=/, ""); y=$1
+    }' "$log")
+    ((position >= target-margin && position <= target+margin)) ||
+        report_error "Contract route did not reach y=$target (y=$position)"
 }
 station_move_x 438 19
 adb exec-out screencap -p > "$reports/$phase-door.png"
@@ -537,14 +584,34 @@ wait_log "STATION RECORD cargo=2 value=30"
 adb exec-out screencap -p > "$reports/$phase-record.png"
 tap 640 123
 wait_log "STATION ANCHOR x=438 y=255" 2
+# The known Eridan II route reaches the beacon via its open shelf lane.
+wait_log "ICE BEACON x=672 y=377"
+station_move_x 672 11
+station_move_y 377 12
+wait_log "ICE BEACON ACQUIRED"
+wait_log "CONTRACT OBJECTIVES station=true beacon=true"
+adb exec-out screencap -p > "$reports/$phase-objectives.png"
+station_move_y 255 12
 station_move_x 110 27
-wait_log "SETTLEMENT outcome=extracted reward=30" 1 16
-wait_log "SAVED credits=36 expeditions=2"
+wait_log "SETTLEMENT outcome=extracted reward=" 1 16
+wait_log "CONTRACT BANKED eridan_signal bonus=12"
 wait_log "STATION RECORD BANKED archives=2"
 wait_log "TERMINAL BACKUP saved=true"
+payout=$(sed -nE 's/.*SETTLEMENT outcome=extracted reward=([0-9]+).*/\1/p' "$log" | tail -1)
+((payout>=56)) || report_error "Contract payout excluded cargo or bonus"
+balance=$((6+payout))
+wait_log "SAVED credits=$balance expeditions=2"
 adb exec-out screencap -p > "$reports/$phase-extracted.png"
 finish_probe
 
-start_phase landscape-16x9-station-reopen 540x960 960 540 "READY credits=36 expeditions=2 module=resonator"
+start_phase landscape-16x9-station-reopen 540x960 960 540 "READY credits=$balance expeditions=2 module=resonator"
+open_eridan_ii_after_cold_start
+wait_log "CONTRACT COMPLETE eridan_signal"
+adb exec-out screencap -p > "$reports/$phase-completed.png"
+tap 1090 200
+sleep 1
+if grep -Fq 'EXODUS TOUCH CONTRACT BRIEF' "$log"; then
+    report_error "Completed contract can be accepted again"
+fi
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, both ruins and a persistent module purchase'
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, both ruins and an Eridan II contract'

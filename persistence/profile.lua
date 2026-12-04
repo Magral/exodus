@@ -21,6 +21,7 @@ function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
+        eridan_signal_done = p.eridan_signal_done == true,
         active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
 end
 -- A purchase returns a single candidate snapshot. The caller adopts it
