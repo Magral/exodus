@@ -239,6 +239,7 @@ wait_log "STOP x="
 grep -Eq 'EXODUS TOUCH STOP x=[0-9.]+ y=[0-9.]+ cargo=1\b' "$log"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 swipe 340 90 1120
+wait_log "PAD ACTIVE biome=forest cargo=1"
 wait_log "SETTLEMENT outcome=extracted reward=6" 1 25
 wait_log "SAVED credits=6 expeditions=1"
 tap 640 220
@@ -268,6 +269,7 @@ wait_log "ICE RADAR remaining=2"
 adb exec-out screencap -p > "$reports/$phase-ice-pickup.png"
 # Return along the cleared corridor and recover the frozen world's different reward.
 swipe 340 90 1320
+wait_log "PAD ACTIVE biome=frozen cargo=1"
 wait_log "SETTLEMENT outcome=extracted reward=8" 1 25
 adb exec-out screencap -p > "$reports/$phase-ice-extracted.png"
 wait_log "SAVED credits=14 expeditions=2"
@@ -422,6 +424,7 @@ for _ in {1..5}; do
     swipe "$from" "$to" "$duration"
     wait_log "STOP x=" "$((stops+1))"
 done
+wait_log "PAD ACTIVE biome=forest cargo=2"
 wait_log "SETTLEMENT outcome=extracted reward=24" 1 12
 wait_log "SAVED credits=24 expeditions=1"
 wait_log "TERMINAL BACKUP saved=true"

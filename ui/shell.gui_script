@@ -545,8 +545,24 @@ local function refresh(self,dt)
     local high=w.threat>=.55
     readout(hud.threat,"Угроза  "..(high and "высокая" or w.threat>=.25 and "средняя" or "низкая"))
     gui.set_color(hud.threat,high and AMBER or WHITE)
+    local progress=math.min(100,math.floor(w.extraction/w.extract_time*100))
+    local pad=self.extraction_pad
+    local has_cargo=w.cargo>0
+    if pad.loaded~=has_cargo then
+        pad.loaded=has_cargo
+        gui.set_color(pad.rim,has_cargo and color(.37,.78,.74,.77) or color(.29,.64,.64,.27))
+        gui.set_enabled(pad.prompt,has_cargo)
+    end
+    if pad.progress~=progress then
+        if progress>0 and (pad.progress or 0)==0 then
+            probe(self,"PAD ACTIVE biome=%s cargo=%d",w.planet and w.planet.biome or "forest",w.cargo)
+        end
+        pad.progress=progress
+        gui.set_enabled(pad.fill,progress>0)
+        if progress>0 then gui.set_fill_angle(pad.fill,progress*3.6) end
+    end
     if w.extraction>0 then
-        readout(hud.extraction,string.format("Эвакуация  %d%%",math.min(100,math.floor(w.extraction/w.extract_time*100))))
+        readout(hud.extraction,string.format("Оставайтесь в круге · %d%%",progress))
     elseif w.beacon and w.beacon.near and not w.beacon.taken then
         local status=w.cargo>=expedition.capacity and "Груз заполнен" or "Остановитесь у маяка"
         if (w.beacon.scan or 0)>0 then
@@ -639,12 +655,29 @@ draw_world=function(self)
         probe(self,"ICE WEATHER banks=%d",#self.snow_nodes)
     end
     local sx,sy,ss=ground(self.world.ship)
-    local radius=disc(self,88,color(.29,.64,.64,.30))
-    place(radius,sx,sy,ss)
-    gui.set_inner_radius(radius,42)
+    local ship_point,radius=self.world.ship,expedition.extract_radius
+    local xl=ground({x=ship_point.x-radius,y=ship_point.y})
+    local xr=ground({x=ship_point.x+radius,y=ship_point.y})
+    local _,yb=ground({x=ship_point.x,y=ship_point.y-radius})
+    local _,yt=ground({x=ship_point.x,y=ship_point.y+radius})
+    local function pad_ring(c,inner)
+        local node=disc(self,radius*2,c)
+        gui.set_position(node,v((xl+xr)*.5,(yb+yt)*.5))
+        gui.set_scale(node,vmath.vector3((xr-xl)/(2*radius),(yt-yb)/(2*radius),1))
+        gui.set_inner_radius(node,radius-inner)
+        gui.set_perimeter_vertices(node,48)
+        return node
+    end
+    local rim=pad_ring(color(.29,.64,.64,.27),2)
+    local fill=pad_ring(color(.55,.95,.79,.93),5)
+    gui.set_rotation(fill,vmath.vector3(0,0,90))
+    gui.set_enabled(fill,false)
     place(artwork(self,"ground_shadow",0,0,100,35),sx,sy,ss,12,-8)
     place(artwork(self,"ship",0,0,112,101),sx,sy,ss,0,8)
     text(self,sx,sy+62*ss,"Корабль",.65)
+    local prompt=text(self,sx,yb-12,"Ждите в круге",.47,color(.62,.86,.81))
+    gui.set_enabled(prompt,false)
+    self.extraction_pad={rim=rim,fill=fill,prompt=prompt}
     if self.ruin_anchor and self.world.ruin then
         local x,y,scale=ground(self.ruin_anchor)
         place(text(self,0,0,"Арка",.56,AMBER),x,y,scale*.56,0,43)
