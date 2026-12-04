@@ -401,15 +401,24 @@ local function refresh(self,dt)
         gui.set_enabled(nodes.shadow,e.hp>0)
         if nodes.warning then
             local showing=e.hp>0 and e.windup~=nil
+            local exposed=e.hp>0 and e.exposed==true
+            if exposed and not nodes.exposed and self.touch_probe then
+                probe(self,"FAUNA EXPOSED family=%s",e.family)
+            end
+            nodes.exposed=exposed
             if showing and not nodes.warning_on and self.touch_probe then
                 probe(self,"FAUNA WARNING family=%s x=%.0f y=%.0f",e.family,e.x,e.y)
             end
             nodes.warning_on=showing
-            gui.set_enabled(nodes.warning,showing)
-            if showing then
-                local progress=math.max(0,math.min(1,1-e.windup/e.windup_total))
+            gui.set_enabled(nodes.warning,showing or exposed)
+            if showing or exposed then
                 gui.set_position(nodes.warning,v(x,y-2))
-                gui.set_color(nodes.warning,color(1,.38+progress*.18,.22,.52+progress*.40))
+                if showing then
+                    local progress=math.max(0,math.min(1,1-e.windup/e.windup_total))
+                    gui.set_color(nodes.warning,color(1,.38+progress*.18,.22,.52+progress*.40))
+                else
+                    gui.set_color(nodes.warning,color(.39,.89,.84,.83*e.recovery/expedition.counter_seconds))
+                end
             end
         end
     end
@@ -450,7 +459,15 @@ local function refresh(self,dt)
     end
     map_position(hud.player,w.player)
     gui.set_enabled(self.shot,w.shot~=nil)
-    if w.shot then place(self.shot,ground(w.shot)) end
+    if w.shot then
+        local x,y,scale=ground(w.shot)
+        local remaining=math.max(0,(w.shot.until_time-w.time)/expedition.impact_seconds)
+        place(self.shot,x,y,scale*(1.15-remaining*.35),0,8)
+        gui.set_color(self.shot,w.shot.counter and color(.52,.98,.90,remaining)
+            or color(.99,.75,.32,remaining*.82))
+        if w.shot.counter and self.last_shot~=w.shot then probe(self,"FAUNA COUNTER") end
+    end
+    self.last_shot=w.shot
 end
 local function artwork(self,texture,x,y,w,h,tint)
     local node=rect(self,x,y,w,h,tint or color(1,1,1))
@@ -568,7 +585,9 @@ draw_world=function(self)
     self.actor_x,self.actor_facing=nil,1
     self.player_shadow=artwork(self,"ground_shadow",0,0,41,16)
     self.player=artwork(self,"suit",0,0,50,54)
-    self.shot=rect(self,0,0,32,32,color(.99,.75,.28,.8))
+    self.shot=disc(self,17,color(.99,.75,.28,.8))
+    gui.set_inner_radius(self.shot,5)
+    gui.set_perimeter_vertices(self.shot,12)
     for i=world_first,#self.nodes do
         gui.set_parent(self.nodes[i],self.view_root,false)
         gui.set_inherit_alpha(self.nodes[i],false)
