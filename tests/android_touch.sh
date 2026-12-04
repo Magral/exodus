@@ -209,7 +209,7 @@ finish_probe() {
     fi
 }
 
-start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0"
+start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0 module=pulse"
 if grep -Fq 'EXODUS TOUCH VERSION CHECK' "$log"; then
     report_error "Version metadata was requested without a player action"
 fi
@@ -219,7 +219,11 @@ wait_log "VERSION CHECK result=" 1 24
 grep -Eq 'EXODUS TOUCH VERSION CHECK result=(available|current|unpublished|limited|network|unavailable)$' "$log" ||
     report_error "The version button did not report a valid metadata or network status"
 adb exec-out screencap -p > "$reports/$phase-version-check.png"
+tap 805 369
+wait_log "MODULE SELECT id=arc"
+adb exec-out screencap -p > "$reports/$phase-module.png"
 land
+wait_log "MODULE ACTIVE id=arc"
 tap 1108 80
 wait_log "PAUSE x=110.0"
 swipe 190 420 450
@@ -236,9 +240,8 @@ grep -Eq 'EXODUS TOUCH STOP x=[0-9.]+ y=[0-9.]+ cargo=1\b' "$log"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 swipe 340 90 1120
 wait_log "SETTLEMENT outcome=extracted reward=6" 1 25
-sleep 1
-tap 640 220
 wait_log "SAVED credits=6 expeditions=1"
+tap 640 220
 # Land on the icy route without restarting: the texture from Eridan IV must be replaced.
 tap 640 225
 wait_log "MAP" 2
@@ -267,11 +270,11 @@ adb exec-out screencap -p > "$reports/$phase-ice-pickup.png"
 swipe 340 90 1320
 wait_log "SETTLEMENT outcome=extracted reward=8" 1 25
 adb exec-out screencap -p > "$reports/$phase-ice-extracted.png"
-tap 640 220
 wait_log "SAVED credits=14 expeditions=2"
 finish_probe
 
-start_phase landscape-20x9 720x1600 1600 720 "READY credits=14 expeditions=2"
+# Force-stop from the settlement screen without dismissing it.
+start_phase landscape-20x9 720x1600 1600 720 "READY credits=14 expeditions=2 module=arc"
 land
 tap 1108 80
 wait_log "PAUSE x=110.0"
@@ -295,4 +298,4 @@ fi
 grep -Eq "$pickup_pattern" "$log" || report_error "The first resource was not collected in 20:9"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: 16:9 and 20:9, pause, pickup, evacuation and restart'
+echo 'EXODUS ANDROID TOUCH PASSED: 16:9 and 20:9, pause, pickup, evacuation and restart before dismissing the results'

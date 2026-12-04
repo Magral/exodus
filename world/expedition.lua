@@ -1,6 +1,7 @@
 -- Pure model. Renderers read snapshots; no GUI or system APIs.
 local random = require "visual_core.random"
 local navigation = require "world.sector_navigation"
+local loadout = require "world.loadout"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5 }
 local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
@@ -27,10 +28,10 @@ function M.flight_conditions(planet)
     return 148*clamp(math.sqrt(1/planet.gravity),.90,1.14),
         M.extract_seconds+clamp((1-planet.pressure)*.65,0,.50)
 end
-function M.new(seed,planet)
+function M.new(seed,planet,module)
     local rng = random.new(seed)
     local speed,extract_time=M.flight_conditions(planet)
-    local w = { seed = seed, planet = planet, speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
+    local w = { seed = seed, planet = planet, module=loadout.id(module), speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=M.max_shield, cooldown=0 },
         resources = {}, enemies = {}, tiles = {}, extraction = 0, shot = nil }
@@ -179,7 +180,8 @@ function M.step(w, dt)
         end
     end
     p.cooldown = math.max(0,p.cooldown-dt)
-    local nearest, best = nil, 165^2
+    local kit=loadout.get(w.module)
+    local nearest, best = nil, kit.range^2
     for _,e in ipairs(w.enemies) do
         if e.hp > 0 then
             local d=dist2(p,e)
@@ -216,10 +218,25 @@ function M.step(w, dt)
     end
     if nearest and p.cooldown <= 0 and p.hp>0 then
         local counter=nearest.exposed==true
-        nearest.hp=math.max(0,nearest.hp-(counter and 18 or 12))
+        nearest.hp=math.max(0,nearest.hp-kit.damage-(counter and 6 or 0))
         nearest.exposed=nil
         w.shot={x=nearest.x,y=nearest.y,counter=counter,until_time=w.time+M.impact_seconds}
-        p.cooldown=.46
+        if kit.jump_range then
+            local second, distance=nil,kit.jump_range^2
+            for _,e in ipairs(w.enemies) do
+                if e~=nearest and e.hp>0 and e.family~="drifter" then
+                    local d=dist2(nearest,e)
+                    if d<distance and (not w.ice_shelves or navigation.clear_segment(w.ice_shelves,nearest.x,nearest.y,e.x,e.y)) then
+                        second,distance=e,d
+                    end
+                end
+            end
+            if second then
+                second.hp=math.max(0,second.hp-kit.jump_damage)
+                w.shot.jump={x=second.x,y=second.y}
+            end
+        end
+        p.cooldown=kit.cooldown
     end
     if p.hp <= 0 then w.outcome="dead"; w.extraction=0; return end
     if w.cargo > 0 and dist2(p,w.ship)<=44^2 then
