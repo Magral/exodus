@@ -18,6 +18,7 @@ local function write(slot,p)
         and check.seed==p.seed and check.credits==p.credits
         and check.expeditions==p.expeditions and check.module==p.module
         and check.active==p.active and check.archives==p.archives
+        and check.resonator_owned==p.resonator_owned
 end
 function M.save(p, mirror)
     if not profile.valid(p) or p.revision >= 2147483646 then return false end

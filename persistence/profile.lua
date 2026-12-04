@@ -12,10 +12,31 @@ function M.valid(p)
     return type(p) == "table" and p.schema == M.schema
         and uint(p.seed) and uint(p.credits) and uint(p.revision) and uint(p.expeditions)
 end
+function M.equipped(p)
+    local id = loadout.id(p.module)
+    if id == "resonator" and p.resonator_owned ~= true then return "pulse" end
+    return id
+end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
-        revision = p.revision, expeditions = p.expeditions, module = loadout.id(p.module),
+        revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
+        resonator_owned = p.resonator_owned == true,
         active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
+end
+-- A purchase returns a single candidate snapshot. The caller adopts it
+-- only after storage verifies both the credits and the owned module.
+function M.equip(p, id)
+    local price = loadout.price(id)
+    if not price then return nil, "unknown" end
+    local candidate = M.copy(p)
+    local bought = price > 0 and not candidate.resonator_owned
+    if bought then
+        if candidate.credits < price then return nil, "credits" end
+        candidate.credits = candidate.credits - price
+        candidate.resonator_owned = true
+    end
+    candidate.module = id
+    return candidate, bought
 end
 function M.migrate(p)
     if M.valid(p) then return p end
