@@ -37,6 +37,11 @@ function M.rasterize(kind)
             ell(25,36,13,9,-.35),ell(22,61,15,9,-.18),
             arm(24,47,52,55,10),arm(35,68,46,74,5),arm(65,60,74,67,4)}
         o=material({.13,.19,.23},{.53,.61,.66},{.39,.78,.76},3,118)
+    elseif kind=="ice_fauna" then
+        shape={ell(47,54,24,16,-.18),ell(65,49,11,11,-.18),ell(25,60,8,9),
+            arm(25,57,14,66,4),arm(31,63,29,76,4),arm(57,60,63,73,4),
+            arm(63,55,78,62,3),arm(38,47,38,33,5),arm(48,48,53,28,5),arm(59,47,67,35,4)}
+        o=material({.10,.19,.28},{.61,.78,.85},{.53,.91,.97},2,547)
     elseif kind=="suit" then
         shape={ell(38,47,13,22,.20),ell(55,27,13,15),ell(50,49,15,20,.17),
             arm(38,43,32,55,7),arm(32,55,42,61,5),arm(61,42,65,56,7),
@@ -82,6 +87,8 @@ function M.rasterize(kind)
                     if (x-38)^2+(y-44)^2<8 or (x-65)^2+(y-43)^2<5 then r,g,b=103,208,210 end
                     if x>45 and x<58 and y>=57 and y<=60 then r,g,b=164,115,63 end
                     if y>=80 then r,g,b=math.floor(r*.66),math.floor(g*.64),math.floor(b*.61) end
+                elseif kind=="ice_fauna" then
+                    if (x-70)^2+(y-47)^2<7 then r,g,b=163,222,230 end
                 elseif (x-42)^2+(y-28)^2<6 or (x-54)^2+(y-28)^2<6 then r,g,b=217,97,46 end
             end
             out[#out+1]=string.char(r,g,b,a)
