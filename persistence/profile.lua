@@ -13,7 +13,7 @@ function M.valid(p)
         and uint(p.seed) and uint(p.credits) and uint(p.revision) and uint(p.expeditions)
 end
 function M.copy(p)
-    return { schema = p.schema, seed = p.seed, credits = p.credits,
+    return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
         revision = p.revision, expeditions = p.expeditions, module = loadout.id(p.module),
         active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
 end

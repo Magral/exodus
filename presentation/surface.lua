@@ -276,6 +276,7 @@ function M.rasterize(w, checkpoint)
         stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror,p.depth,p.light)
     end
     draw_stones(M.height)
-    return camera.warp(pixels,M.width,M.height,checkpoint),water
+    local anchor=arch_x and {x=arch_x/M.width*1120, y=(M.height-arch_y)/M.height*510}
+    return camera.warp(pixels,M.width,M.height,checkpoint),water,anchor
 end
 return M

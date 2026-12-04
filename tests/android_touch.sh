@@ -329,6 +329,8 @@ grep -Eq "EXODUS TOUCH CHECKPOINT cargo=[1-8] x=" "$log" ||
     report_error "No unbanked cargo was present on the abandoned expedition"
 adb exec-out screencap -p > "$reports/$phase-manifest.png"
 tap 640 247
+wait_log "ABANDON ARMED"
+adb exec-out screencap -p > "$reports/$phase-confirm.png"
 if grep -Fq 'EXODUS TOUCH SETTLEMENT outcome=abandoned' "$log"; then
     report_error "Abandonment occurred before confirmation"
 fi
@@ -343,4 +345,90 @@ start_phase landscape-20x9-after-abandon 720x1600 1600 720 "READY credits=20 exp
 grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
     report_error "A finished expedition was restored instead of the ship"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, cargo restoration, settlement and confirmed abandonment'
+# The isolated smoke package has no real player data. Restart an empty
+# test profile for the known first forest seed and play the optional ruin.
+adb shell pm clear "$package" | grep -Fxq Success
+start_phase landscape-16x9-ruins 540x960 960 540 "READY credits=0 expeditions=0 module=pulse"
+land
+wait_log "LANDED seed=75556465 planet=1:4 biome=forest"
+wait_log "RUIN ANCHOR x=390 y=246"
+
+# Android's emulator speed varies. End gestures on release and measure the
+# actual last position rather than extending a blind swipe past the portal.
+for attempt in {1..5}; do
+    position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
+        sub(/.*STOP x=/, ""); x=$1
+    }' "$log")
+    if ((position >= 357 && position <= 415)); then break; fi
+    if ((position == 0)); then position=110; fi
+    distance=$((385-position))
+    from=240 to=490
+    if ((distance < 0)); then
+        distance=$((-distance))
+        from=490 to=240
+    fi
+    duration=$((distance*7))
+    if ((duration < 350)); then duration=350; fi
+    if ((duration > 1500)); then duration=1500; fi
+    swipe "$from" "$to" "$duration"
+    wait_log "STOP x=" "$attempt"
+done
+tap 640 80
+wait_log "RUIN ROOM entry"
+adb exec-out screencap -p > "$reports/$phase-entry.png"
+tap 890 415
+wait_log "RUIN ROOM hall"
+tap 890 316
+wait_log "RUIN ROOM hall" 2
+if grep -Fq 'EXODUS TOUCH RUIN ROOM vault' "$log"; then
+    report_error "Ruin vault opened with no relays"
+fi
+tap 890 452
+wait_log "RUIN ROOM west"
+tap 890 452
+wait_log "RUIN ROOM west" 2
+tap 890 248
+wait_log "RUIN ROOM hall" 3
+tap 890 384
+wait_log "RUIN ROOM east"
+tap 890 452
+wait_log "RUIN ROOM east" 2
+tap 890 248
+wait_log "RUIN ROOM hall" 4
+tap 890 316
+wait_log "RUIN ROOM vault"
+tap 890 415
+wait_log "RUIN ARCHIVE cargo=2 value=24"
+adb exec-out screencap -p > "$reports/$phase-archive.png"
+tap 640 123
+wait_log "RUIN ANCHOR x=390 y=246" 2
+# Extraction needs 1.5 s inside the pad, not merely crossing it.
+# The same physical swipe can overshoot on a faster Android runner.
+for _ in {1..5}; do
+    position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
+        sub(/.*STOP x=/, ""); x=$1
+    }' "$log")
+    if ((position >= 79 && position <= 141)); then break; fi
+    distance=$((110-position))
+    from=240 to=490
+    if ((distance < 0)); then
+        distance=$((-distance))
+        from=490 to=240
+    fi
+    duration=$((distance*7))
+    if ((duration < 350)); then duration=350; fi
+    if ((duration > 1500)); then duration=1500; fi
+    stops=$(grep -Fc 'EXODUS TOUCH STOP x=' "$log" || true)
+    swipe "$from" "$to" "$duration"
+    wait_log "STOP x=" "$((stops+1))"
+done
+wait_log "SETTLEMENT outcome=extracted reward=24" 1 12
+wait_log "SAVED credits=24 expeditions=1"
+wait_log "TERMINAL BACKUP saved=true"
+finish_probe
+
+start_phase landscape-16x9-ruins-reopen 540x960 960 540 "READY credits=24 expeditions=1 module=pulse"
+grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
+    report_error "The completed ruin expedition reopened instead of the ship"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, confirmed abandonment and forest ruins'
