@@ -245,6 +245,7 @@ map=function(self,selected)
         button(self,1090,200,236,"Контракт",function() draw_contract(self) end)
     elseif planet.id==contracts.planet and self.profile.eridan_signal_done then
         text(self,1090,200,"Контракт выполнен",.68,color(.49,.77,.68))
+        probe(self,"CONTRACT COMPLETE %s",contracts.id)
     end
     button(self,470,200,270,"На корабль",function() assert(state.transition(self.state,"SHIP")); ship(self) end)
     probe(self,"PLANET system=%d orbit=%d landable=%s",self.system_index,self.planet_index,tostring(planet.landable))
