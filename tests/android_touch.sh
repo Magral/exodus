@@ -313,5 +313,34 @@ wait_log "RESUME x=$saved_x"
 swipe 340 90 1320
 wait_log "SETTLEMENT outcome=extracted reward=6" 1 25
 wait_log "SAVED credits=20 expeditions=3"
+wait_log "TERMINAL BACKUP saved=true"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, restarts after extraction and from a loaded checkpoint'
+
+# Reopen on the paid-out ship before starting the abandonment scenario.
+# Do not send a map tap on the same animation frame as dismissing the results.
+start_phase landscape-20x9-abandon 720x1600 1600 720 "READY credits=20 expeditions=3 module=arc"
+grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
+    report_error "A paid-out expedition reopened instead of the ship"
+land
+swipe 190 440 1460
+tap 1108 80
+wait_log "CHECKPOINT cargo="
+grep -Eq "EXODUS TOUCH CHECKPOINT cargo=[1-8] x=" "$log" ||
+    report_error "No unbanked cargo was present on the abandoned expedition"
+adb exec-out screencap -p > "$reports/$phase-manifest.png"
+tap 640 247
+if grep -Fq 'EXODUS TOUCH SETTLEMENT outcome=abandoned' "$log"; then
+    report_error "Abandonment occurred before confirmation"
+fi
+tap 640 247
+wait_log "SETTLEMENT outcome=abandoned reward=0"
+wait_log "SAVED credits=20 expeditions=4"
+wait_log "TERMINAL BACKUP saved=true"
+adb exec-out screencap -p > "$reports/$phase-abandoned.png"
+finish_probe
+
+start_phase landscape-20x9-after-abandon 720x1600 1600 720 "READY credits=20 expeditions=4 module=arc"
+grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
+    report_error "A finished expedition was restored instead of the ship"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, cargo restoration, settlement and confirmed abandonment'

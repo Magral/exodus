@@ -282,6 +282,25 @@ local function save_checkpoint(self)
     return true
 end
 
+local function cargo_manifest(self,x,center_y,title)
+    local w=self.world
+    local rows=expedition.inventory(w)
+    if #rows==0 then return end
+    local names={"Минералы","Материалы","Образцы","Данные маяка"}
+    local h=94+24*#rows
+    local top=center_y+h/2
+    panel(self,x,center_y,274,h)
+    text(self,x,top-23,title,.79,WHITE)
+    for i,row in ipairs(rows) do
+        local y=top-29-i*24
+        label(self,x-120,y,names[row.kind].." ×"..row.count,.62,MUTED)
+        local amount=text(self,x+118,y,row.value.." кр.",.62,WHITE)
+        gui.set_pivot(amount,gui.PIVOT_E)
+    end
+    rect(self,x,top-41-24*#rows,230,1,color(.27,.44,.49,.65))
+    text(self,x,top-62-24*#rows,"Итого: "..w.value.." кр.",.80,AMBER)
+end
+
 local function draw_pause(self)
     release(self)
     state.pause(self.state,true)
@@ -302,6 +321,7 @@ local function draw_pause(self)
         state.pause(self.state,false)
         probe(self,"RESUME x=%.1f",self.world.player.x)
     end)
+    cargo_manifest(self,1000,337,"ГРУЗ ПОД РИСКОМ")
     local armed=false
     local abandon
     abandon=button(self,640,247,302,"Прервать вылазку",function()
@@ -502,7 +522,7 @@ local function refresh(self,dt)
     end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
     update_meter(hud.shield,w.player.shield,expedition.max_shield)
-    readout(hud.cargo,string.format("Груз  %d/%d",w.cargo,expedition.capacity))
+    readout(hud.cargo,string.format("Груз %d/%d · %d кр.",w.cargo,expedition.capacity,w.value))
     local high=w.threat>=.55
     readout(hud.threat,"Угроза  "..(high and "высокая" or w.threat>=.25 and "средняя" or "низкая"))
     gui.set_color(hud.threat,high and AMBER or WHITE)
@@ -755,10 +775,11 @@ settle=function(self)
     probe(self,"SETTLEMENT outcome=%s reward=%d",w.outcome,reward)
     local extracted=w.outcome=="extracted"
     text(self,640,440,(extracted and "Доставлено ресурсов: " or "Потеряно ресурсов: ")..w.cargo,1.1)
-    local payout=text(self,640,390,extracted and "Кредиты за доставку: "..reward or "Кредиты на борту сохранены",1.1)
+    local payout=text(self,640,390,extracted and "Кредиты за доставку: "..reward or "Кредиты на борту: "..self.profile.credits,1.1)
     if extracted and w.beacon and w.beacon.taken then
         text(self,640,351,"Данные маяка на борту",.80,AMBER)
     end
+    cargo_manifest(self,1000,375,extracted and "ДОСТАВЛЕНО" or "УТРАЧЕНО")
     local notice=text(self,640,310,"",.8)
     local confirmed=false
     local candidate=profile.copy(self.profile)
@@ -766,7 +787,8 @@ settle=function(self)
     candidate.active=nil
     local function bank()
         if confirmed then return true end
-        if not storage.save(candidate) then
+        local ok,mirrored=storage.save(candidate,true)
+        if not ok then
             if extracted then gui.set_text(payout,"Награда ещё не зачислена: "..reward) end
             gui.set_text(notice,"Не удалось сохранить. Нажмите «На корабль» ещё раз.")
             return false
@@ -774,6 +796,7 @@ settle=function(self)
         confirmed=true
         self.profile=candidate
         probe(self,"SAVED credits=%d expeditions=%d",candidate.credits,candidate.expeditions)
+        probe(self,"TERMINAL BACKUP saved=%s",tostring(not not mirrored))
         return true
     end
     -- Docking is the commit boundary, not the result screen's dismissal.

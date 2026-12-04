@@ -244,6 +244,19 @@ function M.step(w, dt)
         if w.extraction>=w.extract_time then w.outcome="extracted" end
     else w.extraction=0 end
 end
+function M.inventory(w)
+    local rows, by_kind = {}, {}
+    for _,r in ipairs(w.resources) do
+        if r.taken then
+            local kind=r.story and 4 or r.kind
+            local row=by_kind[kind]
+            if not row then row={kind=kind,count=0,value=0}; by_kind[kind]=row; rows[#rows+1]=row end
+            row.count,row.value=row.count+1,row.value+r.value
+        end
+    end
+    table.sort(rows,function(a,b) return a.kind<b.kind end)
+    return rows
+end
 function M.reward(w)
     return w.outcome=="extracted" and w.value or 0
 end
