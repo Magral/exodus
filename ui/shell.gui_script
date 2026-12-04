@@ -91,12 +91,43 @@ local function check_release(self)
     end)
 end
 local ship,map,landing,settle,draw_world,draw_ruin
+local function hangar_decoration(self)
+    local accent=color(.26,.64,.65)
+    rect(self,640,618,1080,1.5,color(.18,.37,.42))
+    for _,x in ipairs({207,1073}) do
+        rect(self,x,480,206,228,color(.045,.091,.119))
+        rect(self,x,594,206,2,accent)
+    end
+    for i=0,5 do
+        rect(self,155+i*21,473,1,122,color(.13,.25,.30,.62))
+        rect(self,207,421+i*21,124,1,color(.13,.25,.30,.62))
+    end
+    local shadow=disc(self,120,color(.07,.22,.26,.56))
+    gui.set_position(shadow,v(207,472))
+    self.art_actors=self.art_actors or {}
+    if not self.art_actors.ship then
+        local tex=dynamic.new("ship",actors.size,actors.size,{flip_vertically=false})
+        assert(dynamic.upload(tex,actors.rasterize("ship"),"ship"),"could not upload ship")
+        self.art_actors.ship=tex
+    end
+    -- Share the one ship texture slot with gameplay, including after a cold launch.
+    gui.set_texture(rect(self,207,481,169,169,color(1,1,1)),"ship")
+    text(self,207,403,"ПОСАДОЧНЫЙ КАТЕР",.62,color(.61,.80,.83))
+    text(self,1073,553,"ЖУРНАЛ",.71,color(.61,.80,.83))
+    text(self,1073,511,tostring(self.profile.expeditions),1.25)
+    text(self,1073,488,"ВЫЛАЗОК",.59,color(.54,.71,.75))
+    rect(self,1073,472,126,1,color(.17,.38,.43))
+    text(self,1073,446,tostring(self.profile.archives or 0),1.25)
+    text(self,1073,420,"АРХИВОВ РУИН",.59,color(.54,.71,.75))
+end
 ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
-    rect(self,640,417,650,318,color(.075,.13,.17))
-    text(self,640,528,"КОРАБЛЬ",1.30)
-    text(self,640,476,"Кредиты: "..self.profile.credits.."     ·     Вылазок: "..self.profile.expeditions,.92)
-    text(self,640,446,"Архивы руин: "..(self.profile.archives or 0),.64,color(.59,.77,.81))
+    hangar_decoration(self)
+    rect(self,640,422,650,344,color(.075,.13,.17))
+    rect(self,640,594,650,2,color(.28,.65,.65))
+    text(self,640,545,"КОРАБЛЬ",1.30)
+    text(self,640,492,"Кредиты: "..self.profile.credits,1.02,color(.92,.82,.59))
+    rect(self,640,448,522,1,color(.18,.37,.42))
     text(self,640,416,"БОЕВОЙ МОДУЛЬ",.72,color(.59,.77,.81))
     local current=profile.equipped(self.profile)
     local module_notice=text(self,640,267,loadout.get(current).detail,.68,color(.66,.80,.83))
@@ -1057,19 +1088,26 @@ local function step_frame(self,dt)
 end
 local function smoke(self)
     local initial=self.profile.credits
+    -- Defold recycles deleted GUI nodes at the end of the frame. Follow
+    -- real screen boundaries instead of stacking every screen in one update.
     assert(state.transition(self.state,"STAR_MAP")); map(self)
+    coroutine.yield()
     assert(landing(self) and self.state.current=="LOADING")
     for _=1,160 do
         if self.state.current~="LOADING" then break end
+        coroutine.yield()
         step_frame(self,1/60)
     end
     assert(self.state.current=="EXPEDITION" and self.art.revision==self.world.surface_revision)
+    coroutine.yield()
     draw_pause(self)
+    coroutine.yield()
     local before=self.world.time
     step_frame(self,1/30)
     assert(self.state.paused and self.world.time==before)
     self.buttons[1].fn()
     assert(not self.state.paused)
+    coroutine.yield()
     expedition.target(self.world,245,255)
     for i=1,90 do expedition.step(self.world,1/30) end
     assert(self.world.cargo>=1)
@@ -1082,6 +1120,7 @@ local function smoke(self)
     assert(self.profile.credits==initial+reward)
     local loaded=assert(storage.load())
     assert(loaded.credits==self.profile.credits and loaded.expeditions==self.profile.expeditions and not loaded.active)
+    coroutine.yield()
     local confirm=self.confirm
     assert(confirm() and not confirm())
     assert(assert(storage.load()).revision==loaded.revision)
@@ -1093,8 +1132,9 @@ function init(self)
     gui.set_safe_area_mode(gui.SAFE_AREA_BOTH)
     self.nodes={}; self.buttons={}; self.state=state.new(); self.clock=clock.new()
     self.touch_probe=sys.get_config_int("exodus.touch_probe",0)==1
+    if sys.get_config_int("exodus.smoke",0)==1 then self.smoke=coroutine.create(smoke) end
     self.installed_version=sys.get_config_string("project.version","")
-    self.profile=storage.load() or profile.new(self.touch_probe and 4322 or math.floor(os.time())%2147483646)
+    self.profile=storage.load() or profile.new((self.touch_probe or self.smoke) and 4322 or math.floor(os.time())%2147483646)
     self.catalog=genesis.catalog(self.profile.seed)
     self.system_index,self.planet_index=1,4
     assert(state.transition(self.state,"SHIP")); ship(self)
@@ -1104,7 +1144,6 @@ function init(self)
             if event==window.WINDOW_EVENT_FOCUS_LOST then save_checkpoint(instance) end
         end
     end)
-    self.smoke=sys.get_config_int("exodus.smoke",0)==1
     local raw=self.profile.active
     if not self.smoke and type(raw)=="string" and #raw<=checkpoint.max_bytes then
         local ok,data=pcall(json.decode,raw)
@@ -1116,7 +1155,17 @@ function init(self)
     probe(self,"READY credits=%d expeditions=%d module=%s",self.profile.credits,self.profile.expeditions,profile.equipped(self.profile))
 end
 function update(self,dt)
-    if self.smoke then self.smoke=false; smoke(self); return end
+    if self.smoke then
+        local ok,err=coroutine.resume(self.smoke,self)
+        if not ok then
+            print(debug.traceback(self.smoke,tostring(err)))
+            self.smoke=nil
+            msg.post("@system:", "exit", {code=1})
+        elseif coroutine.status(self.smoke)=="dead" then
+            self.smoke=nil
+        end
+        return
+    end
     step_frame(self,dt)
 end
 local function update_stick(self,a)
