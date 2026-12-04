@@ -87,8 +87,15 @@ function M.rasterize(w, checkpoint)
     local canopy=field(rng:integer(1,2147483646),18,10,checkpoint)
     local pixels={}
     local scene_rng=rng:fork("landmarks")
-    local arch_x,arch_y=landmarks.find_arch(function(x,y,r) return clear_ground(w,x,y,r) end,seed)
-    local basin_x,basin_y=518+scene_rng:integer(-9,12),235+scene_rng:integer(-5,3)
+    local arch_x,arch_y,basin_x,basin_y=landmarks.compose(function(x,y,r)
+        return clear_ground(w,x,y,r)
+    end,seed)
+    local function frames_landmark(x,y,size)
+        -- Tall crowns cannot cover the visible portal or the lip of the falls.
+        local top=y-size*.81
+        return (arch_x and abs(x-arch_x)<45+size*.42 and y>arch_y-70 and top<arch_y+8)
+            or (abs(x-(basin_x-29))<20+size*.42 and y>basin_y-54 and top<basin_y+6)
+    end
     checkpoint()
     local trail_y={}
     for x=0,M.width-1 do trail_y[x]=trail(x,seed) end
@@ -169,7 +176,7 @@ function M.rasterize(w, checkpoint)
         size=max(8,floor(size*(.62+depth*.69)+.5))
         local at_ruin=arch_x and abs(x-arch_x)<63 and y>arch_y-73 and y<arch_y+14
         local in_water=((x-basin_x)/101)^2+((y-basin_y+14)/47)^2<1
-        if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and clear_ground(w,x,y,size*.8) then
+        if t>(kind=="tree" and 45 or 23) and not at_ruin and not in_water and not frames_landmark(x,y,size) and clear_ground(w,x,y,size*.8) then
             local sample=rng:integer(1,3)
             local tint=rng:float(kind=="tree" and .57 or .34,kind=="tree" and .90 or .72)
             -- Small growth collects under denser canopy, rather than dotting the whole ground.
@@ -211,7 +218,7 @@ function M.rasterize(w, checkpoint)
         local x=anchor[1]+frame_rng:integer(-3,3)
         local y=anchor[2]+frame_rng:integer(-4,2)
         local size=frame_rng:integer(75,106)
-        if clear_ground(w,x,y,size*1.10) and ((x-basin_x)/93)^2+((y-basin_y+7)/36)^2>=1 then
+        if not frames_landmark(x,y,size) and clear_ground(w,x,y,size*1.10) and ((x-basin_x)/93)^2+((y-basin_y+7)/36)^2>=1 then
             props[#props+1]={x=x,y=y,kind="tree",size=size,sample=frame_rng:integer(1,3),
                 tint=frame_rng:float(.49,.67),mirror=x%2==0,depth=1,light=.14}
         end
