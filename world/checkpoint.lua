@@ -1,3 +1,4 @@
+local profile = require "persistence.profile"
 -- Restore mutable state onto a fresh, deterministic sector. Never persist assets,
 -- input gestures, or transient visual effects.
 local expedition=require "world.expedition"
@@ -22,6 +23,7 @@ function M.capture(w,ordinal)
     data.scan=w.beacon and not w.beacon.taken and (w.beacon.scan or 0) or 0
     if w.ruin then data.ruin=ruins.capture(w.ruin) end
     if w.frozen_station then data.frozen_station=frozen_station.capture(w.frozen_station) end
+    if w.survey then data.survey=true end
     data.contract=w.contract
     return data
 end
@@ -37,7 +39,10 @@ function M.restore(data,p,catalog)
     end
     if not planet or data.seed~=genesis.expedition_seed(p.seed,planet,p.expeditions) then return end
     if data.module=="resonator" and p.resonator_owned~=true then return end
-    local w=expedition.new(data.seed,planet,data.module)
+    if data.survey ~= nil and data.survey ~= true then return end
+    local survey=profile.survey_enabled(p)
+    if (data.survey==true) ~= survey then return end
+    local w=expedition.new(data.seed,planet,data.module,survey)
     local pl=data.player
     if type(pl)~="table" or not in_range(pl[1],20,expedition.width-20)
         or not in_range(pl[2],20,expedition.height-20)
@@ -45,7 +50,7 @@ function M.restore(data,p,catalog)
         or not in_range(pl[4],0,expedition.max_shield) or not in_range(pl[5],0,1)
         or not in_range(data.time,0,2147483646) or not in_range(data.threat,0,1)
         or not in_range(data.extraction,0,w.extract_time) or data.extraction==w.extract_time
-        or not in_range(data.scan,0,expedition.beacon_scan_seconds)
+        or not in_range(data.scan,0,w.scan_time)
         or type(data.taken)~="table" or #data.taken~=#w.resources
         or type(data.enemies)~="table" or #data.enemies~=#w.enemies then return end
     w.time,w.threat,w.extraction=data.time,data.threat,data.extraction

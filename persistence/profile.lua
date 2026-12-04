@@ -1,5 +1,5 @@
 local loadout = require "world.loadout"
-local M = { schema = 2 }
+local M = { schema = 2, survey_price = 12 }
 local LIMIT = 2147483646
 local function uint(v)
     return type(v) == "number" and v >= 0 and v <= LIMIT and v % 1 == 0
@@ -17,11 +17,15 @@ function M.equipped(p)
     if id == "resonator" and p.resonator_owned ~= true then return "pulse" end
     return id
 end
+function M.survey_enabled(p)
+    return p.survey_owned == true and p.survey_active == true
+end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,
+        survey_owned = p.survey_owned == true, survey_active = M.survey_enabled(p),
         active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
 end
 -- A purchase returns a single candidate snapshot. The caller adopts it
@@ -37,6 +41,19 @@ function M.equip(p, id)
         candidate.resonator_owned = true
     end
     candidate.module = id
+    return candidate, bought
+end
+function M.select_survey(p, active)
+    if type(active) ~= "boolean" or p.active then return nil, "active" end
+    local candidate = M.copy(p)
+    local bought = active and not candidate.survey_owned
+    if bought then
+        if candidate.archives < 1 then return nil, "archive" end
+        if candidate.credits < M.survey_price then return nil, "credits" end
+        candidate.credits = candidate.credits - M.survey_price
+        candidate.survey_owned = true
+    end
+    candidate.survey_active = active
     return candidate, bought
 end
 function M.migrate(p)
