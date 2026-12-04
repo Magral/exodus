@@ -376,3 +376,55 @@ do
 end
 
 dofile("tests/frozen_station.lua")
+
+-- One-time optional contract: ordinary rewards are unchanged and only
+-- a terminal return carrying both discoveries qualifies for the bonus.
+do
+    local contracts=require "world.contracts"
+    local g=require "world.genesis"
+    local check=require "world.checkpoint"
+    local pilot=profile.new(4322)
+    pilot.expeditions=1
+    local catalog=g.catalog(pilot.seed)
+    local ice,forest=catalog[1].planets[2],catalog[1].planets[4]
+    assert(not contracts.available(pilot,forest) and contracts.available(pilot,ice))
+    local w=e.new(g.expedition_seed(pilot.seed,ice,1),ice)
+    w.contract=contracts.id
+    local data=assert(check.capture(w,1))
+    pilot.eridan_signal_done=true
+    assert(not check.restore(data,pilot,catalog))
+    pilot.eridan_signal_done=nil
+    assert(assert(check.restore(data,pilot,catalog)).contract==contracts.id)
+    data.contract="unknown"
+    assert(not check.restore(data,pilot,catalog))
+    data.contract=nil
+    assert(not assert(check.restore(data,pilot,catalog)).contract)
+    w.outcome="extracted"
+    assert(contracts.payout(pilot,w)==0)
+    w.beacon.taken=true
+    assert(contracts.payout(pilot,w)==0)
+    w.frozen_station.retrieved=true
+    for _,outcome in ipairs({"dead","abandoned"}) do
+       w.outcome=outcome
+       assert(contracts.payout(pilot,w)==0)
+    end
+    w.outcome="extracted"
+    assert(contracts.payout(pilot,w)==12)
+    w.contract=nil
+    assert(contracts.payout(pilot,w)==0)
+    w.contract=contracts.id
+    pilot.eridan_signal_done=true
+    assert(profile.copy(pilot).eridan_signal_done and contracts.payout(pilot,w)==0)
+    local storage=require "persistence.storage"
+    local old_sys=sys
+    local disk={}
+    sys={get_save_file=function(_,slot) return slot end,
+         save=function(slot,record) disk[slot]=profile.copy(record); return true end,
+         load=function(slot) return disk[slot] end}
+    pilot.credits=56
+    local saved,mirror=storage.save(pilot,true)
+    assert(saved and mirror and storage.load().eridan_signal_done and storage.load().credits==56)
+    disk.profile_b={schema=-1}
+    assert(storage.load().eridan_signal_done and storage.load().credits==56)
+    sys=old_sys
+end
