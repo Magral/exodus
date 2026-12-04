@@ -506,11 +506,11 @@ tap 890 452
 wait_log "STATION ROOM console"
 for ((dial=2;dial<=sign;dial++)); do
     tap 890 454
-    wait_log "left=$dial right=1 powered=false"
+    wait_log "STATION ROOM console sign=$sign offset=$offset left=$dial right=1 powered=false"
 done
 for ((dial=2;dial<=right;dial++)); do
     tap 890 386
-    wait_log "left=$sign right=$dial powered=false"
+    wait_log "STATION ROOM console sign=$sign offset=$offset left=$sign right=$dial powered=false"
 done
 tap 890 318
 wait_log "STATION ROOM console sign=$sign offset=$offset left=$sign right=$right powered=true"
