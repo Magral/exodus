@@ -185,7 +185,7 @@ draw_lab=function(self)
         or ("Для изучения: 1 архив и "..price.." кр. Архив не расходуется."),.70,WHITE)
     local notice=text(self,640,316,"Архивы: "..archives.."   ·   Кредиты: "..self.profile.credits,.72,MUTED)
     local label=owned and (active and "Вернуть штатный сканер" or "Установить полевой сканер")
-        or ("Изучить и установить · "..price.." кр.")
+        or ("Изучить · "..price.." кр.")
     button(self,640,215,390,label,function()
         local candidate,bought=profile.select_survey(self.profile,not active)
         if not candidate then
