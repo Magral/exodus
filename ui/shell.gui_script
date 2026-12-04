@@ -700,21 +700,34 @@ settle=function(self)
     frame(self,w.outcome=="extracted" and "ЭВАКУАЦИЯ УСПЕШНА" or "ЭКСПЕДИЦИЯ ПРОВАЛЕНА")
     local reward=expedition.reward(w)
     probe(self,"SETTLEMENT outcome=%s reward=%d",w.outcome,reward)
-    text(self,640,440,"Найдено ресурсов: "..w.cargo,1.1)
-    text(self,640,390,"Кредиты за доставку: "..reward,1.1)
-    if w.outcome=="extracted" and w.beacon and w.beacon.taken then
+    local extracted=w.outcome=="extracted"
+    text(self,640,440,(extracted and "Доставлено ресурсов: " or "Потеряно ресурсов: ")..w.cargo,1.1)
+    local payout=text(self,640,390,extracted and "Кредиты за доставку: "..reward or "Кредиты на борту сохранены",1.1)
+    if extracted and w.beacon and w.beacon.taken then
         text(self,640,351,"Данные маяка на борту",.80,AMBER)
     end
-    self.notice=text(self,640,320,"",.8)
+    local notice=text(self,640,310,"",.8)
+    local confirmed=not extracted
     local candidate=profile.copy(self.profile)
     candidate.credits=math.min(2147483646,candidate.credits+reward)
-    local function confirm()
+    local function bank()
+        if confirmed then return true end
         if not storage.save(candidate) then
-            gui.set_text(self.notice,"Ошибка сохранения. Повторите попытку."); return false
+            gui.set_text(payout,"Награда ещё не зачислена: "..reward)
+            gui.set_text(notice,"Не удалось сохранить. Нажмите «На корабль» ещё раз.")
+            return false
         end
+        confirmed=true
         self.profile=candidate
         probe(self,"SAVED credits=%d expeditions=%d",candidate.credits,candidate.expeditions)
-        assert(state.transition(self.state,"SHIP")); self.world=nil; ship(self); return true
+        return true
+    end
+    -- Docking is the commit boundary, not the result screen's dismissal.
+    -- If readback fails, retry the same candidate and alternating slot.
+    bank()
+    local function confirm()
+        if self.state.current~="SETTLEMENT" or self.world~=w or not bank() then return false end
+        assert(state.transition(self.state,"SHIP")); self.world=nil; self.confirm=nil; ship(self); return true
     end
     button(self,640,220,330,"На корабль",confirm)
     self.confirm=confirm
@@ -749,10 +762,13 @@ local function smoke(self)
     refresh(self)
     assert(self.world.outcome=="extracted")
     local reward=expedition.reward(self.world)
-    settle(self); assert(self.confirm())
+    settle(self)
     assert(self.profile.credits==initial+reward)
     local loaded=assert(storage.load())
     assert(loaded.credits==self.profile.credits and loaded.expeditions==self.profile.expeditions)
+    local confirm=self.confirm
+    assert(confirm() and not confirm())
+    assert(assert(storage.load()).revision==loaded.revision)
     print("EXODUS SMOKE PASSED credits="..loaded.credits)
     msg.post("@system:", "exit", {code=0})
 end

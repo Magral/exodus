@@ -240,9 +240,8 @@ grep -Eq 'EXODUS TOUCH STOP x=[0-9.]+ y=[0-9.]+ cargo=1\b' "$log"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 swipe 340 90 1120
 wait_log "SETTLEMENT outcome=extracted reward=6" 1 25
-sleep 1
-tap 640 220
 wait_log "SAVED credits=6 expeditions=1"
+tap 640 220
 # Land on the icy route without restarting: the texture from Eridan IV must be replaced.
 tap 640 225
 wait_log "MAP" 2
@@ -271,10 +270,10 @@ adb exec-out screencap -p > "$reports/$phase-ice-pickup.png"
 swipe 340 90 1320
 wait_log "SETTLEMENT outcome=extracted reward=8" 1 25
 adb exec-out screencap -p > "$reports/$phase-ice-extracted.png"
-tap 640 220
 wait_log "SAVED credits=14 expeditions=2"
 finish_probe
 
+# Force-stop from the settlement screen without dismissing it.
 start_phase landscape-20x9 720x1600 1600 720 "READY credits=14 expeditions=2 module=arc"
 land
 tap 1108 80
@@ -299,4 +298,4 @@ fi
 grep -Eq "$pickup_pattern" "$log" || report_error "The first resource was not collected in 20:9"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: 16:9 and 20:9, pause, pickup, evacuation and restart'
+echo 'EXODUS ANDROID TOUCH PASSED: 16:9 and 20:9, pause, pickup, evacuation and restart before dismissing the results'
