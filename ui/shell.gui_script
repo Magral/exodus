@@ -5,6 +5,7 @@ local storage = require "persistence.storage"
 local expedition = require "world.expedition"
 local loadout = require "world.loadout"
 local ruins = require "world.ruins"
+local frozen_station = require "world.frozen_station"
 local checkpoint = require "world.checkpoint"
 local genesis = require "world.genesis"
 local joystick = require "ui.joystick"
@@ -90,7 +91,7 @@ local function check_release(self)
         probe(self,"VERSION CHECK result=%s",result)
     end)
 end
-local ship,map,landing,settle,draw_world,draw_ruin
+local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station
 local function hangar_decoration(self)
     local accent=color(.26,.64,.65)
     rect(self,640,618,1080,1.5,color(.18,.37,.42))
@@ -329,7 +330,7 @@ local function cargo_manifest(self,x,center_y,title)
     local w=self.world
     local rows=expedition.inventory(w)
     if #rows==0 then return end
-    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин"}
+    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции"}
     local h=94+24*#rows
     local top=center_y+h/2
     panel(self,x,center_y,274,h)
@@ -381,9 +382,16 @@ local function draw_pause(self)
     end)
 end
 
+local function ruin_site(self)
+    local w=self.world
+    if not w then return end
+    if w.frozen_station then return w.frozen_station.anchor,frozen_station.radius,true end
+    if w.ruin and self.ruin_anchor then return self.ruin_anchor,45,false end
+end
 local function ruin_near(self)
-    local anchor,w=self.ruin_anchor,self.world
-    return anchor and w and w.ruin and (w.player.x-anchor.x)^2+(w.player.y-anchor.y)^2<=45^2
+    local anchor,radius=ruin_site(self)
+    local p=self.world and self.world.player
+    return anchor and p and (p.x-anchor.x)^2+(p.y-anchor.y)^2<=radius^2
 end
 
 local function create_hud(self)
@@ -438,10 +446,11 @@ local function create_hud(self)
     local station=rect(self,0,0,7,7,GREEN)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
-    if self.ruin_anchor and self.world.ruin then
-        local ruins_mark=rect(self,0,0,7,7,color(.83,.64,.36))
-        gui.set_rotation(ruins_mark,vmath.vector3(0,0,45))
-        map_position(ruins_mark,self.ruin_anchor)
+    local anchor,_,is_station=ruin_site(self)
+    if anchor then
+        local ruins_mark=rect(self,0,0,is_station and 8 or 7,7,is_station and color(.45,.87,.96) or AMBER)
+        if not is_station then gui.set_rotation(ruins_mark,vmath.vector3(0,0,45)) end
+        map_position(ruins_mark,anchor)
     end
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
         ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark}
@@ -719,10 +728,12 @@ draw_world=function(self)
     local prompt=text(self,sx,yb-12,"Ждите в круге",.47,color(.62,.86,.81))
     gui.set_enabled(prompt,false)
     self.extraction_pad={rim=rim,fill=fill,prompt=prompt}
-    if self.ruin_anchor and self.world.ruin then
-        local x,y,scale=ground(self.ruin_anchor)
-        place(text(self,0,0,"Арка",.56,AMBER),x,y,scale*.56,0,43)
-        probe(self,"RUIN ANCHOR x=%.0f y=%.0f",self.ruin_anchor.x,self.ruin_anchor.y)
+    local anchor,_,is_station=ruin_site(self)
+    if anchor then
+        local x,y,scale=ground(anchor)
+        local highlight=is_station and color(.54,.89,.97) or AMBER
+        place(text(self,0,0,is_station and "Станция" or "Арка",.56,highlight),x,y,scale*.64,0,43)
+        probe(self,is_station and "STATION ANCHOR x=%.0f y=%.0f" or "RUIN ANCHOR x=%.0f y=%.0f",anchor.x,anchor.y)
     end
     for i,r in ipairs(self.world.resources) do
         if r.story=="beacon" then
@@ -785,14 +796,20 @@ draw_world=function(self)
     gui.set_scale(self.view_root,vmath.vector3(viewport.zoom,viewport.zoom,1))
     create_hud(self)
     local hint=self.world.ice_shelves and "Радар: ромбы — жилы · пятна — провалы · жёлтый — маяк" or "Удерживайте и ведите палец"
+    if is_station then hint="Радар: ромбы — жилы · жёлтый — маяк · голубой — станция" end
     local hint_node=text(self,555,80,hint,.57,MUTED)
-    if self.ruin_anchor and self.world.ruin then
-        self.hud.ruin_caption=button(self,640,80,254,"Войти в руины",function()
+    if anchor then
+        self.hud.ruin_caption=button(self,640,80,254,is_station and "Войти на станцию" or "Войти в руины",function()
             if self.state.paused or not ruin_near(self) then return end
             release(self)
             state.pause(self.state,true)
-            self.world.ruin.room="entry"
-            draw_ruin(self)
+            if is_station then
+                self.world.frozen_station.room="airlock"
+                draw_frozen_station(self)
+            else
+                self.world.ruin.room="entry"
+                draw_ruin(self)
+            end
         end)
         self.hud.ruin_hint=hint_node
         self.hud.ruin_button=self.buttons[#self.buttons].node
@@ -957,6 +974,110 @@ draw_ruin=function(self,message)
     end)
     probe(self,"RUIN ROOM %s",r.room)
 end
+local station_titles={airlock="ОБЛЕДЕНЕЛЫЙ ШЛЮЗ",junction="КОРИДОР СТАНЦИИ",console="КОНТУР ПИТАНИЯ",cache="ХОЛОДНОЕ ХРАНИЛИЩЕ"}
+local function station_interior(self,s)
+    local x,y=383,379
+    local steel=color(.12,.22,.29)
+    local ice=color(.35,.67,.77)
+    local amber=color(.84,.59,.31)
+    local light=s.powered and ice or amber
+    rect(self,x,y,441,177,color(.035,.075,.105))
+    for k=0,5 do
+        rect(self,x,y-83+k*11,426-k*29,10,color(.09+k*.012,.15+k*.013,.20+k*.018))
+    end
+    for side=-1,1,2 do
+        local beam=rect(self,x+side*160,y+9,13,141,steel)
+        gui.set_rotation(beam,vmath.vector3(0,0,side*27))
+        rect(self,x+side*160,y+44,27,6,light)
+        for k=0,2 do
+            local splinter=rect(self,x+side*(185+k*11),y+53-k*9,8,35-k*6,ice)
+            gui.set_rotation(splinter,vmath.vector3(0,0,side*(15+k*10)))
+        end
+    end
+    rect(self,x,y+14,162,94,steel)
+    rect(self,x,y+14,141,77,color(.044,.094,.133))
+    rect(self,x,y+50,148,4,light)
+    if s.room=="console" then
+        for index,value in ipairs({s.left,s.right}) do
+            local cx=x+(index-1.5)*64
+            local dial=disc(self,45,color(.074,.21,.29)); gui.set_position(dial,v(cx,y+14))
+            local needle=rect(self,cx,y+14,4,27,light)
+            gui.set_rotation(needle,vmath.vector3(0,0,(2-value)*66))
+        end
+    elseif s.room=="cache" and not s.retrieved then
+        rect(self,x,y+11,58,40,color(.22,.50,.61))
+        rect(self,x,y+11,49,6,ice)
+    else
+        for k=-2,2 do rect(self,x+k*18,y+14,3,44,color(.14,.28,.35)) end
+    end
+end
+draw_frozen_station=function(self,message)
+    local w,s=self.world,self.world.frozen_station
+    frame(self,"ЛЕДЯНАЯ СТАНЦИЯ · ЭРИДАН II")
+    panel(self,383,374,480,338); panel(self,890,374,476,338)
+    station_interior(self,s)
+    text(self,383,505,station_titles[s.room],1.02,WHITE)
+    text(self,890,505,"ПЕРЕХОДЫ И ДЕЙСТВИЯ",.84,MUTED)
+    local function go(room)
+        local ok=frozen_station.move(s,room)
+        draw_frozen_station(self,not ok and "Шкаф закрыт: контур обесточен." or nil)
+    end
+    local function save_station()
+        self.checkpoint_time=nil
+        return save_checkpoint(self)
+    end
+    local clue="Левый: "..s.sign.."; правый на "..s.offset.." вперёд по кругу."
+    if s.room=="airlock" then
+        text(self,383,280,"На крышке сохранилась памятка:",.74,MUTED)
+        text(self,383,252,clue,.66,WHITE)
+        button(self,890,413,358,"В коридор",function() go("junction") end)
+    elseif s.room=="junction" then
+        text(self,383,266,s.powered and "Питание восстановлено." or "У станции нет питания.",.82,WHITE)
+        button(self,890,452,358,"К пульту питания",function() go("console") end)
+        button(self,890,383,358,"В холодное хранилище",function() go("cache") end)
+        button(self,890,314,358,"Назад к шлюзу",function() go("airlock") end)
+    elseif s.room=="console" then
+        text(self,383,280,clue,.66,MUTED)
+        text(self,383,250,s.powered and "Контур запитан." or "Шкала: 1 → 2 → 3 → 1",.76,WHITE)
+        if not s.powered then
+            local function turn(side)
+                frozen_station.turn(s,side)
+                self.checkpoint_time=nil
+                draw_frozen_station(self)
+            end
+            button(self,890,454,358,"Левый регулятор: "..s.left,function() turn("left") end)
+            button(self,890,386,358,"Правый регулятор: "..s.right,function() turn("right") end)
+            button(self,890,318,358,"Подать питание",function()
+                local ok=frozen_station.energize(s)
+                local saved=ok and save_station()
+                draw_frozen_station(self,not ok and "Цепь не замкнулась. Сверьте регуляторы."
+                    or saved and "Контур восстановлен." or "Контур восстановлен. Запись недоступна.")
+            end)
+        end
+        button(self,890,249,358,"В коридор",function() go("junction") end)
+    else
+        text(self,383,280,s.retrieved and "Запись уже в рюкзаке." or "Запись эфира · одно место",.78,WHITE)
+        text(self,383,252,"Доставка: "..frozen_station.value.." кр.",.83,AMBER)
+        if not s.retrieved then
+            button(self,890,413,358,"Забрать запись",function()
+                local ok=frozen_station.take(s,w,expedition.capacity)
+                local saved=ok and save_station()
+                if ok then probe(self,"STATION RECORD cargo=%d value=%d",w.cargo,w.value) end
+                draw_frozen_station(self,not ok and "Рюкзак заполнен."
+                    or saved and "Вернитесь к катеру с записью." or "Запись в рюкзаке. Сохранение недоступно.")
+            end)
+        end
+        button(self,890,339,358,"В коридор",function() go("junction") end)
+    end
+    if message then text(self,640,184,message,.72,AMBER) end
+    button(self,640,123,340,"На поверхность",function()
+        save_station()
+        state.pause(self.state,false)
+        draw_world(self)
+    end)
+    probe(self,"STATION ROOM %s sign=%d offset=%d left=%d right=%d powered=%s",
+        s.room,s.sign,s.offset,s.left,s.right,tostring(s.powered))
+end
 local function prepare_landing(self,w,restored)
     assert(state.transition(self.state,"LOADING"))
     self.world=w
@@ -964,7 +1085,7 @@ local function prepare_landing(self,w,restored)
     self.checkpoint_time=w.time
     self.checkpoint_attempt=w.time
     local planet=w.planet
-    self.world.surface_revision=planet.id..":"..self.world.seed
+    self.world.surface_revision=planet.id..":"..self.world.seed..(w.frozen_station and ":station" or "")
     frame(self,restored and "ВОССТАНОВЛЕНИЕ ЭКСПЕДИЦИИ" or "ПОДГОТОВКА ВЫСАДКИ")
     text(self,640,402,planet.name,1.20,WHITE)
     text(self,640,350,"Сканируем рельеф сектора…",.78,MUTED)
@@ -1048,7 +1169,7 @@ settle=function(self)
     local candidate=profile.copy(self.profile)
     candidate.credits=math.min(2147483646,candidate.credits+reward)
     candidate.active=nil
-    if extracted and w.ruin and w.ruin.retrieved then
+    if extracted and ((w.ruin and w.ruin.retrieved) or (w.frozen_station and w.frozen_station.retrieved)) then
         candidate.archives=math.min(2147483646,candidate.archives+1)
     end
     local function bank()
@@ -1062,6 +1183,9 @@ settle=function(self)
         confirmed=true
         self.profile=candidate
         probe(self,"SAVED credits=%d expeditions=%d",candidate.credits,candidate.expeditions)
+        if extracted and w.frozen_station and w.frozen_station.retrieved then
+            probe(self,"STATION RECORD BANKED archives=%d",candidate.archives)
+        end
         probe(self,"TERMINAL BACKUP saved=%s",tostring(not not mirrored))
         return true
     end

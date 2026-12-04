@@ -3,6 +3,7 @@
 local expedition=require "world.expedition"
 local genesis=require "world.genesis"
 local ruins=require "world.ruins"
+local frozen_station=require "world.frozen_station"
 local M={ max_bytes=8192 }
 local function in_range(x,a,b)
     return type(x)=="number" and x>=a and x<=b
@@ -19,6 +20,7 @@ function M.capture(w,ordinal)
     end
     data.scan=w.beacon and not w.beacon.taken and (w.beacon.scan or 0) or 0
     if w.ruin then data.ruin=ruins.capture(w.ruin) end
+    if w.frozen_station then data.frozen_station=frozen_station.capture(w.frozen_station) end
     return data
 end
 function M.restore(data,p,catalog)
@@ -56,6 +58,14 @@ function M.restore(data,p,catalog)
     if data.ruin then
         if not w.ruin or not ruins.restore(w.ruin,data.ruin) then return end
         if w.ruin.retrieved then w.cargo,w.value=w.cargo+1,w.value+ruins.value end
+    end
+    if data.frozen_station~=nil then
+        if not w.frozen_station or not frozen_station.restore(w.frozen_station,data.frozen_station) then return end
+        if w.frozen_station.retrieved then w.cargo,w.value=w.cargo+1,w.value+frozen_station.value end
+    else
+        -- Old frozen expeditions resume in the original sector; the station
+        -- appears on their next landing, not halfway through a saved run.
+        w.frozen_station=nil
     end
     if w.cargo>expedition.capacity then return end
     if w.beacon and not w.beacon.taken then w.beacon.scan=data.scan end

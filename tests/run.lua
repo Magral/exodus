@@ -374,3 +374,5 @@ do
     restored.outcome="abandoned"
     assert(e.reward(restored)==0)
 end
+
+dofile("tests/frozen_station.lua")

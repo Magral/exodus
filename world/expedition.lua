@@ -3,6 +3,7 @@ local random = require "visual_core.random"
 local navigation = require "world.sector_navigation"
 local loadout = require "world.loadout"
 local ruins = require "world.ruins"
+local frozen_station = require "world.frozen_station"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5, extract_radius = 44 }
 local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
@@ -62,6 +63,7 @@ function M.new(seed,planet,module)
     end
     if planet and planet.biome=="frozen" and not planet.starter then
         w.ice_shelves=navigation.ice(seed,M.width,M.height)
+        w.frozen_station=frozen_station.new(seed,M.ship_y)
         for i=2,#w.resources do navigation.clear_spawn(w.ice_shelves,w.resources[i],M.ship_y) end
         for i,enemy in ipairs(w.enemies) do
             navigation.clear_spawn(w.ice_shelves,enemy,M.ship_y)
@@ -257,6 +259,9 @@ function M.inventory(w)
         end
     end
     if w.ruin and w.ruin.retrieved then rows[#rows+1]={kind=5,count=1,value=ruins.value} end
+    if w.frozen_station and w.frozen_station.retrieved then
+        rows[#rows+1]={kind=6,count=1,value=frozen_station.value}
+    end
     table.sort(rows,function(a,b) return a.kind<b.kind end)
     return rows
 end
