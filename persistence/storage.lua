@@ -10,19 +10,26 @@ end
 function M.load()
     return profile.select(read("a"), read("b"))
 end
-function M.save(p)
+local function write(slot,p)
+    local ok, saved = pcall(sys.save, path(slot), p)
+    if not ok or not saved then return false end
+    local check = read(slot)
+    return profile.valid(check) and check.revision==p.revision
+        and check.seed==p.seed and check.credits==p.credits
+        and check.expeditions==p.expeditions and check.module==p.module
+        and check.active==p.active
+end
+function M.save(p, mirror)
     if not profile.valid(p) or p.revision >= 2147483646 then return false end
     local next_p = profile.copy(p)
     next_p.revision = p.revision + 1
     local slot = next_p.revision % 2 == 0 and "a" or "b"
-    local ok, saved = pcall(sys.save, path(slot), next_p)
-    if not ok or not saved then return false end
-    local check = read(slot)
-    if not profile.valid(check) or check.revision ~= next_p.revision
-        or check.seed ~= next_p.seed or check.credits ~= next_p.credits
-        or check.expeditions ~= next_p.expeditions or check.module ~= next_p.module
-        or check.active ~= next_p.active then return false end
+    if not write(slot,next_p) then return false end
     p.revision = next_p.revision
+    -- A terminal result closes the checkpoint and banks credits together.
+    -- Replicate only once the primary readback is verified, so failure on the
+    -- first write never overwrites the preceding good state.
+    if mirror then return true,write(slot=="a" and "b" or "a",next_p) end
     return true
 end
 return M

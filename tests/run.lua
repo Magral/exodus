@@ -282,3 +282,47 @@ do
     data.seed=data.seed+1
     assert(not checkpoint.restore(data,p,catalog))
 end
+
+-- Both verified terminal slots carry the same credits and no active run.
+do
+    local old_sys=sys
+    local disk, blocked={}
+    sys={
+        get_save_file=function(_,slot) return slot end,
+        save=function(slot,data)
+            if slot==blocked then return false end
+            disk[slot]=profile.copy(data)
+            return true
+        end,
+        load=function(slot) return disk[slot] end,
+    }
+    local storage=require "persistence.storage"
+    local pilot=profile.new(93)
+    pilot.active,pilot.expeditions,pilot.credits="checkpoint",1,14
+    assert(storage.save(pilot))
+    local settled=profile.copy(pilot)
+    settled.active=nil
+    settled.credits=20
+    blocked="profile_a"
+    assert(not storage.save(settled,true))
+    assert(storage.load().credits==14 and storage.load().active=="checkpoint")
+    blocked=nil
+    local saved,mirror=storage.save(settled,true)
+    assert(saved and mirror and settled.revision==2)
+    disk.profile_a={schema=-1}
+    assert(storage.load().credits==20 and not storage.load().active)
+    -- Same revision remains on disk; loading both doesn't replay the award.
+    assert(storage.load().revision==2)
+    sys=old_sys
+end
+
+do
+    local w=e.new(21)
+    w.resources[1].taken=true
+    w.resources[2].taken=true
+    w.resources[2].story="beacon"
+    local rows=e.inventory(w)
+    assert(#rows==2 and rows[1].kind==1 and rows[1].value==6 and rows[2].kind==4)
+    w.outcome="abandoned"
+    assert(e.reward(w)==0)
+end
