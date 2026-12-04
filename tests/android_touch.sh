@@ -465,12 +465,26 @@ fi
 finish_probe
 start_phase landscape-16x9-resonator-reopen 540x960 960 540 "READY credits=6 expeditions=1 module=resonator"
 finish_probe
+open_eridan_ii_after_cold_start() {
+    tap 640 225
+    wait_log "MAP"
+    wait_log "PLANET system=1 orbit=4 landable=true"
+    sleep 1
+    focused_game || report_error "Lost game focus before selecting Eridan II"
+    # Both station phases boot the 960x540 probe with the API 35 navigation
+    # inset. Use the center of the visible second row (x=353, y=195) rather
+    # than the edge predicted by the full-display FIT calculation.
+    adb shell input touchscreen tap 353 195
+    if ! wait_marker "PLANET system=1 orbit=2 landable=true" 1 7; then
+        focused_game || report_error "Lost game focus while selecting Eridan II"
+        tap 426 465
+        wait_log "PLANET system=1 orbit=2 landable=true"
+    fi
+    wait_log "ORBIT ART planet=1:2"
+}
 # Continue from the known ship profile into the first Eridan II contract.
 start_phase landscape-16x9-station 540x960 960 540 "READY credits=6 expeditions=1 module=resonator"
-tap 640 225
-wait_log "MAP"
-tap 426 465
-wait_log "ORBIT ART planet=1:2"
+open_eridan_ii_after_cold_start
 tap 1090 200
 wait_log "CONTRACT BRIEF eridan_signal"
 adb exec-out screencap -p > "$reports/$phase-briefing.png"
@@ -591,19 +605,7 @@ adb exec-out screencap -p > "$reports/$phase-extracted.png"
 finish_probe
 
 start_phase landscape-16x9-station-reopen 540x960 960 540 "READY credits=$balance expeditions=2 module=resonator"
-tap 640 225
-wait_log "MAP"
-wait_log "PLANET system=1 orbit=4 landable=true"
-# MAP is printed before the new buttons have rendered. Allow that frame,
-# then retry this idempotent orbit selection once only if the tap is missed.
-sleep 1
-tap 426 465
-if ! wait_marker "PLANET system=1 orbit=2 landable=true" 1 7; then
-    focused_game || report_error "Lost game focus before checking the completed contract"
-    tap 426 465
-    wait_log "PLANET system=1 orbit=2 landable=true"
-fi
-wait_log "ORBIT ART planet=1:2"
+open_eridan_ii_after_cold_start
 wait_log "CONTRACT COMPLETE eridan_signal"
 adb exec-out screencap -p > "$reports/$phase-completed.png"
 tap 1090 200
