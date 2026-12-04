@@ -197,4 +197,26 @@ for _=1,30 do exp.step(w,1/30) end
 assert(p.x>s.x+s.r)
 
 
+local fauna=exp.new(7,ice)
+local predator,drifter=fauna.enemies[1],fauna.enemies[2]
+assert(predator.family=="warden" and drifter.family=="drifter")
+fauna.enemies={drifter}
+fauna.player.x,fauna.player.y=390,255
+drifter.x,drifter.y=430,255
+exp.step(fauna,1/30)
+assert(drifter.x>430 and not fauna.shot and fauna.player.shield==exp.max_shield)
+fauna.enemies={predator}
+fauna.ice_shelves={{x=421,y=255,r=18}}
+predator.x,predator.y=455,255
+predator.home={x=455,y=255}
+exp.step(fauna,1/30)
+assert(not predator.active and not predator.windup and not fauna.shot)
+fauna.ice_shelves={}
+fauna.player.x=424
+fauna.player.cooldown=10
+exp.step(fauna,1/30)
+assert(predator.windup and fauna.player.shield==exp.max_shield)
+for _=1,24 do exp.step(fauna,1/30) end
+assert(fauna.player.shield<exp.max_shield)
+
 print("EXODUS: Lua regression OK")

@@ -459,9 +459,15 @@ end
 
 local cargo_ids={"cargo_mineral","cargo_metal","cargo_flora"}
 local actor_ids={"ship","suit","fauna","ground_shadow",cargo_ids[1],cargo_ids[2],cargo_ids[3]}
+local function scene_actor_ids(self)
+    if not self.world.ice_shelves then return actor_ids end
+    local ids={}
+    for _,id in ipairs(actor_ids) do ids[#ids+1]=id=="fauna" and "ice_fauna" or id end
+    return ids
+end
 local function prepare_art(self,payload)
     self.art_actors=self.art_actors or {}
-    for _,id in ipairs(actor_ids) do
+    for _,id in ipairs(scene_actor_ids(self)) do
         if not self.art_actors[id] then
             local tex=dynamic.new(id,actors.size,actors.size,{flip_vertically=false})
             assert(dynamic.upload(tex,payload[id],1), "could not upload " .. id)
@@ -535,6 +541,8 @@ draw_world=function(self)
     end
     for i,e in ipairs(self.world.enemies) do
         local sentinel=e.family=="sentinel"
+        local drifter=e.family=="drifter"
+        local cold=self.world.ice_shelves~=nil
         local warning
         if e.reach then
             warning=disc(self,e.reach*2,color(1,.38,.22,0))
@@ -545,8 +553,10 @@ draw_world=function(self)
         self.enemies[i]={
             warning=warning,
             shadow=artwork(self,"ground_shadow",0,0,sentinel and 43 or 33,15),
-            sprite=artwork(self,"fauna",0,0,sentinel and 49 or 37+i%3*3,
-                sentinel and 39 or 33+i%3*3,sentinel and color(.72,.86,1) or nil)
+            sprite=artwork(self,cold and "ice_fauna" or "fauna",0,0,
+                drifter and 28 or (sentinel and 49 or 37+i%3*3),
+                drifter and 25 or (sentinel and 39 or 33+i%3*3),
+                drifter and color(.60,.90,.68) or (sentinel and color(.72,.86,1) or nil))
         }
     end
     self.actor_x,self.actor_facing=nil,1
@@ -588,7 +598,7 @@ landing=function(self)
     gui.set_size(self.scan_progress,v(8,5))
     self.scan=coroutine.create(function()
         local result={}
-        for _,id in ipairs(actor_ids) do
+        for _,id in ipairs(scene_actor_ids(self)) do
             if not self.art_actors or not self.art_actors[id] then
                 coroutine.yield()
                 result[id]=actors.rasterize(id)

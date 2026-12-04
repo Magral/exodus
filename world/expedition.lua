@@ -6,6 +6,7 @@ local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
     sentinel = { hp=48, speed=.76, reach=38, charge=.63, aggro=122, leash=180, damage=12 }
 }
+local ICE_WARDEN={hp=36,speed=.98,reach=40,charge=.67,aggro=164,leash=246,damage=10}
 local function clamp(v, a, b) return math.max(a, math.min(v, b)) end
 local function dist2(a, b)
     local x, y = a.x - b.x, a.y - b.y
@@ -59,7 +60,14 @@ function M.new(seed,planet)
     if planet and planet.biome=="frozen" and not planet.starter then
         w.ice_shelves=navigation.ice(seed,M.width,M.height)
         for i=2,#w.resources do navigation.clear_spawn(w.ice_shelves,w.resources[i],M.ship_y) end
-        for _,enemy in ipairs(w.enemies) do navigation.clear_spawn(w.ice_shelves,enemy,M.ship_y) end
+        for i,enemy in ipairs(w.enemies) do
+            navigation.clear_spawn(w.ice_shelves,enemy,M.ship_y)
+            enemy.home={x=enemy.x,y=enemy.y}
+            enemy.family=i%3==2 and "drifter" or "warden"
+            if enemy.family=="warden" then
+                enemy.hp,enemy.reach,enemy.windup_total=ICE_WARDEN.hp,ICE_WARDEN.reach,ICE_WARDEN.charge
+            end
+        end
         -- Exposed mineral veins are recognisable from the terrain, not random forest cargo.
         -- The guaranteed shallow vein remains on the route; richer veins reuse seeded locations.
         local veins=rng:fork("exodus.ice.veins.v1")
@@ -102,27 +110,28 @@ local function hurt(player,damage)
     player.shield=player.shield-absorb
     player.hp=math.max(0,player.hp-(damage-absorb))
 end
-local function forest_enemy(e,p,threat,dt,d)
-    local kind=FOREST_FAUNA[e.family]
+local function territorial_enemy(e,p,threat,dt,d,shelves)
+    local kind=FOREST_FAUNA[e.family] or ICE_WARDEN
+    local clear=not shelves or (d<=kind.leash^2 and navigation.clear_segment(shelves,e.x,e.y,p.x,p.y))
     if e.windup then
         e.windup=e.windup-dt
         if e.windup<=0 then
             e.windup=nil
             e.cooldown=.85
-            if d<=kind.reach^2 then hurt(p,kind.damage+6*threat) end
+            if clear and d<=kind.reach^2 then hurt(p,kind.damage+6*threat) end
         end
         return d
     end
     e.cooldown=math.max(0,e.cooldown-dt)
     local player_home=dist2(p,e.home)
     if e.active and player_home>kind.leash^2 then e.active=false end
-    if not e.active and d<=kind.aggro^2 and player_home<=kind.leash^2 then e.active=true end
+    if not e.active and clear and d<=kind.aggro^2 and player_home<=kind.leash^2 then e.active=true end
     if not e.active then
-        move(e,e.home.x,e.home.y,e.speed*.72,dt)
-    elseif d<=kind.reach^2 then
+        move(e,e.home.x,e.home.y,e.speed*.72,dt,shelves)
+    elseif clear and d<=kind.reach^2 then
         if e.cooldown<=0 then e.windup=kind.charge end
     else
-        move(e,p.x,p.y,e.speed*kind.speed*(1+threat*.55),dt)
+        move(e,p.x,p.y,e.speed*kind.speed*(1+threat*.55),dt,shelves)
     end
     return dist2(p,e)
 end
@@ -162,8 +171,19 @@ function M.step(w, dt)
     for _,e in ipairs(w.enemies) do
         if e.hp > 0 then
             local d=dist2(p,e)
-            if e.family then
-                d=forest_enemy(e,p,w.threat,dt,d)
+            if e.family=="drifter" then
+                -- Skittish fauna retreat from the suit and are never auto-targeted.
+                if d<=115^2 then
+                    local dx,dy=e.x-p.x,e.y-p.y
+                    if dx==0 and dy==0 then dx=1 end
+                    local x=clamp(e.x+dx*3,20,M.width-20)
+                    local y=clamp(e.y+dy*3,20,M.height-20)
+                    move(e,x,y,e.speed*1.35,dt,w.ice_shelves)
+                else
+                    move(e,e.home.x,e.home.y,e.speed*.40,dt,w.ice_shelves)
+                end
+            elseif e.family then
+                d=territorial_enemy(e,p,w.threat,dt,d,w.ice_shelves)
             else
                 if d <= 210^2 then e.active=true end
                 if e.active then
@@ -176,7 +196,10 @@ function M.step(w, dt)
                     end
                 end
             end
-            if d < best then nearest,best=e,d end
+            if e.family~="drifter" and d < best
+                and (not w.ice_shelves or navigation.clear_segment(w.ice_shelves,e.x,e.y,p.x,p.y)) then
+                nearest,best=e,d
+            end
         end
     end
     if nearest and p.cooldown <= 0 then

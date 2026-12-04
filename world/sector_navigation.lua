@@ -20,6 +20,17 @@ function M.blocked(shelves,x,y,padding)
     end
     return false
 end
+-- Check strike visibility against the same physical shelves, without sampling a line.
+function M.clear_segment(shelves,ax,ay,bx,by)
+    local dx,dy=bx-ax,by-ay
+    local len=dx*dx+dy*dy
+    for _,s in ipairs(shelves) do
+        local t=len>0 and math.max(0,math.min(1,((s.x-ax)*dx+(s.y-ay)*dy)/len)) or 0
+        local sx,sy=ax+t*dx-s.x,ay+t*dy-s.y
+        if sx*sx+sy*sy<s.r*s.r then return false end
+    end
+    return true
+end
 function M.move(shelves,entity,x,y)
     -- Separate axes allow sliding rather than sticking at the face of an ice shelf.
     if not M.blocked(shelves,x,entity.y,M.padding) then entity.x=x end
