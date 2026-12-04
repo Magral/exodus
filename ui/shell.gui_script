@@ -398,6 +398,19 @@ local function refresh(self,dt)
         place(nodes.shadow,x,y,scale,3,-5)
         gui.set_enabled(nodes.sprite,e.hp>0)
         gui.set_enabled(nodes.shadow,e.hp>0)
+        if nodes.warning then
+            local showing=e.hp>0 and e.windup~=nil
+            if showing and not nodes.warning_on and self.touch_probe then
+                probe(self,"FAUNA WARNING family=%s x=%.0f y=%.0f",e.family,e.x,e.y)
+            end
+            nodes.warning_on=showing
+            gui.set_enabled(nodes.warning,showing)
+            if showing then
+                local progress=math.max(0,math.min(1,1-e.windup/e.windup_total))
+                gui.set_position(nodes.warning,v(x,y-2))
+                gui.set_color(nodes.warning,color(1,.38+progress*.18,.22,.52+progress*.40))
+            end
+        end
     end
     local hud=self.hud
     if hud.ice_marks then
@@ -521,9 +534,19 @@ draw_world=function(self)
         self.resources[i]={n,halo}
     end
     for i,e in ipairs(self.world.enemies) do
+        local sentinel=e.family=="sentinel"
+        local warning
+        if e.reach then
+            warning=disc(self,e.reach*2,color(1,.38,.22,0))
+            gui.set_inner_radius(warning,e.reach-2.8)
+            gui.set_scale(warning,vmath.vector3(.91,.70,1))
+            gui.set_enabled(warning,false)
+        end
         self.enemies[i]={
-            shadow=artwork(self,"ground_shadow",0,0,33,15),
-            sprite=artwork(self,"fauna",0,0,37+i%3*3,33+i%3*3)
+            warning=warning,
+            shadow=artwork(self,"ground_shadow",0,0,sentinel and 43 or 33,15),
+            sprite=artwork(self,"fauna",0,0,sentinel and 49 or 37+i%3*3,
+                sentinel and 39 or 33+i%3*3,sentinel and color(.72,.86,1) or nil)
         }
     end
     self.actor_x,self.actor_facing=nil,1
