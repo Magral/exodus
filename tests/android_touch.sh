@@ -314,13 +314,14 @@ swipe 340 90 1320
 wait_log "SETTLEMENT outcome=extracted reward=6" 1 25
 wait_log "SAVED credits=20 expeditions=3"
 wait_log "TERMINAL BACKUP saved=true"
-# A new trip is abandoned with unbanked cargo; the prior 20 credits remain.
-tap 640 220
-tap 640 225
-wait_log "MAP"
-wait_log "PLANET system=1 orbit=4 landable=true"
-tap 810 200
-wait_log "LANDED seed=" 2 40
+finish_probe
+
+# Reopen on the paid-out ship before starting the abandonment scenario.
+# Do not send a map tap on the same animation frame as dismissing the results.
+start_phase landscape-20x9-abandon 720x1600 1600 720 "READY credits=20 expeditions=3 module=arc"
+grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
+    report_error "A paid-out expedition reopened instead of the ship"
+land
 swipe 190 440 1460
 tap 1108 80
 wait_log "CHECKPOINT cargo="
@@ -334,7 +335,7 @@ fi
 tap 640 247
 wait_log "SETTLEMENT outcome=abandoned reward=0"
 wait_log "SAVED credits=20 expeditions=4"
-wait_log "TERMINAL BACKUP saved=true" 2
+wait_log "TERMINAL BACKUP saved=true"
 adb exec-out screencap -p > "$reports/$phase-abandoned.png"
 finish_probe
 
