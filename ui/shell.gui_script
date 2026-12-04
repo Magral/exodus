@@ -331,6 +331,7 @@ local function draw_pause(self)
             armed=true
             gui.set_text(abandon,"Потерять груз и выйти?")
             gui.set_scale(abandon,vmath.vector3(.75,.75,1))
+            probe(self,"ABANDON ARMED")
             return
         end
         state.pause(self.state,false)
