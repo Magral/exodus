@@ -330,6 +330,19 @@ grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
     report_error "A paid-out expedition reopened instead of the ship"
 land
 swipe 190 440 1460
+wait_log "STOP x="
+# As in the 20:9 recovery route, a slow emulator can drop the swipe
+# just before the guaranteed pickup. Extend only that verified approach.
+for attempt in {1..2}; do
+    if grep -Eq 'EXODUS TOUCH STOP x=.* cargo=[1-8]$' "$log"; then break; fi
+    position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
+        sub(/.*STOP x=/, ""); x=$1
+    }' "$log")
+    ((position >= 195 && position < 245)) ||
+        report_error "Unexpected position before abandonment pickup: $position"
+    swipe 190 440 520
+    wait_log "STOP x=" "$((attempt+1))"
+done
 tap 1108 80
 wait_log "CHECKPOINT cargo="
 grep -Eq "EXODUS TOUCH CHECKPOINT cargo=[1-8] x=" "$log" ||
