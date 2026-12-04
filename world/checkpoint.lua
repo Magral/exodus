@@ -32,6 +32,7 @@ function M.restore(data,p,catalog)
         if planet then break end
     end
     if not planet or data.seed~=genesis.expedition_seed(p.seed,planet,p.expeditions) then return end
+    if data.module=="resonator" and p.resonator_owned~=true then return end
     local w=expedition.new(data.seed,planet,data.module)
     local pl=data.player
     if type(pl)~="table" or not in_range(pl[1],20,expedition.width-20)

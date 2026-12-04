@@ -220,7 +220,7 @@ function M.step(w, dt)
     end
     if nearest and p.cooldown <= 0 and p.hp>0 then
         local counter=nearest.exposed==true
-        nearest.hp=math.max(0,nearest.hp-kit.damage-(counter and 6 or 0))
+        nearest.hp=math.max(0,nearest.hp-kit.damage-(counter and (kit.counter_bonus or 6) or 0))
         nearest.exposed=nil
         w.shot={x=nearest.x,y=nearest.y,counter=counter,until_time=w.time+M.impact_seconds}
         if kit.jump_range then

@@ -93,30 +93,40 @@ end
 local ship,map,landing,settle,draw_world,draw_ruin
 ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
-    rect(self,640,422,650,290,color(.075,.13,.17))
+    rect(self,640,417,650,318,color(.075,.13,.17))
     text(self,640,528,"КОРАБЛЬ",1.30)
     text(self,640,476,"Кредиты: "..self.profile.credits.."     ·     Вылазок: "..self.profile.expeditions,.92)
     text(self,640,446,"Архивы руин: "..(self.profile.archives or 0),.64,color(.59,.77,.81))
     text(self,640,416,"БОЕВОЙ МОДУЛЬ",.72,color(.59,.77,.81))
-    local current=loadout.id(self.profile.module)
-    local module_notice=text(self,640,310,loadout.get(current).detail,.72,color(.66,.80,.83))
-    for index,id in ipairs({"pulse","arc"}) do
-        -- Local loop value is captured independently in Lua 5.1.
+    local current=profile.equipped(self.profile)
+    local module_notice=text(self,640,267,loadout.get(current).detail,.68,color(.66,.80,.83))
+    for index,id in ipairs({"pulse","arc","resonator"}) do
+        -- Local loop value captured independently in Lua 5.1.
         local choice=id
-        local x=475+(index-1)*330
+        local upgrade=choice=="resonator"
+        local x,y=upgrade and 640 or 475+(index-1)*330,upgrade and 308 or 369
         local selected=choice==current
-        local node=rect(self,x,369,285,56,selected and color(.17,.43,.45) or color(.10,.24,.31))
-        text(self,x,369,loadout.get(choice).name,.91)
-        if selected then rect(self,x,346,180,2,color(.57,.84,.79)) end
+        local owned=not upgrade or self.profile.resonator_owned==true
+        local label=loadout.get(choice).name
+        if not owned then label="Купить: "..label.." · "..loadout.price(choice).." кр." end
+        local node=rect(self,x,y,upgrade and 316 or 285,upgrade and 46 or 56,
+            selected and color(.17,.43,.45) or color(.10,.24,.31))
+        text(self,x,y,label,upgrade and .72 or .91)
+        if selected then rect(self,x,y-(upgrade and 18 or 23),180,2,color(.57,.84,.79)) end
         self.buttons[#self.buttons+1]={node=node,fn=function()
             if choice==current then return end
-            local candidate=profile.copy(self.profile)
-            candidate.module=choice
-            if not storage.save(candidate) then
+            local candidate,bought=profile.equip(self.profile,choice)
+            if not candidate then
+                gui.set_text(module_notice,"Не хватает кредитов. Резонатор усиливает контратаку.")
+                probe(self,"MODULE UNAVAILABLE id=%s",choice)
+                return
+            end
+            if not storage.save(candidate,bought) then
                 gui.set_text(module_notice,"Не удалось сохранить выбор")
                 return
             end
             self.profile=candidate
+            if bought then probe(self,"MODULE PURCHASE id=%s credits=%d",choice,candidate.credits) end
             probe(self,"MODULE SELECT id=%s",choice)
             ship(self)
         end}
@@ -1103,7 +1113,7 @@ function init(self)
         else text(self,640,105,"Не удалось восстановить вылазку. Кредиты сохранены.",.66,MUTED) end
     end
     print("EXODUS: bootstrap ready; state="..self.state.current)
-    probe(self,"READY credits=%d expeditions=%d module=%s",self.profile.credits,self.profile.expeditions,loadout.id(self.profile.module))
+    probe(self,"READY credits=%d expeditions=%d module=%s",self.profile.credits,self.profile.expeditions,profile.equipped(self.profile))
 end
 function update(self,dt)
     if self.smoke then self.smoke=false; smoke(self); return end

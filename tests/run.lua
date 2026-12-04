@@ -71,7 +71,7 @@ e.step(countered,1/30)
 assert(old_hp-open_guard.hp==18 and not open_guard.exposed and countered.shot.counter)
 for _=1,5 do e.step(countered,1/30) end
 assert(not countered.shot)
-local function module_encounter(id,shelves)
+local function module_encounter(id,shelves,exposed)
     local world=e.new(21,nil,id)
     world.player.x,world.player.y=390,255
     world.ice_shelves=shelves
@@ -80,6 +80,7 @@ local function module_encounter(id,shelves)
     secondary.x,secondary.y,secondary.home=490,255,{x=490,y=255}
     passive.x,passive.y,passive.home,passive.family=445,266,{x=445,y=266},"drifter"
     world.enemies={primary,secondary,passive}
+    if exposed then primary.exposed,primary.recovery=true,.5 end
     local before1,before2,before3=primary.hp,secondary.hp,passive.hp
     e.step(world,1/30)
     assert(world.shot and passive.hp==before3)
@@ -96,6 +97,26 @@ assert(profile.copy(p).module=="pulse")
 local changed=profile.copy(p)
 changed.module="arc"
 assert(profile.copy(changed).module=="arc" and profile.copy(changed).credits==p.credits)
+impact,spread=module_encounter("resonator")
+assert(impact==8 and spread==0)
+impact,spread=module_encounter("resonator",nil,true)
+assert(impact==23 and spread==0)
+do
+    local low=profile.new(22)
+    low.credits=17
+    local invalid,why=profile.equip(low,"resonator")
+    assert(not invalid and why=="credits" and low.credits==17 and not low.resonator_owned)
+    assert(not profile.equip(low,"unrecognized"))
+    low.credits=24
+    local bought,charged=profile.equip(low,"resonator")
+    assert(charged and bought.credits==6 and bought.resonator_owned and profile.equipped(bought)=="resonator")
+    assert(low.credits==24 and not low.resonator_owned)
+    local fallback=assert(profile.equip(bought,"pulse"))
+    local selected,charged_again=profile.equip(fallback,"resonator")
+    assert(not charged_again and selected.credits==6 and profile.equipped(selected)=="resonator")
+    low.module="resonator"
+    assert(profile.equipped(low)=="pulse" and profile.copy(low).module=="pulse")
+end
 local stick=require "ui.joystick"
 local x,y,dx,dy=stick.sample(100,200,105,205)
 assert(x==0 and y==0 and dx==0 and dy==0)
