@@ -731,11 +731,94 @@ draw_world=function(self)
 end
 local room_labels={entry="НАДПИСЬ ПОД АРКОЙ",hall="РАСПРЕДЕЛИТЕЛЬНАЯ",west="ЗАПАДНОЕ РЕЛЕ",
     east="ВОСТОЧНОЕ РЕЛЕ",vault="ХРАНИЛИЩЕ"}
+local function ruin_chamber(self,r)
+    -- Framed view of the same stonework seen under the surface arch.
+    -- Geometry is decorative; the puzzle and hit targets remain independent.
+    local x,y=383,360
+    local function slab(dx,dy,w,h,c,tilt)
+        local node=rect(self,x+dx,y+dy,w,h,c)
+        if tilt then gui.set_rotation(node,vmath.vector3(0,0,tilt)) end
+        return node
+    end
+    local darkness=color(.033,.045,.054)
+    local rock=color(.24,.205,.157)
+    local seam=color(.113,.108,.095)
+    local rim=color(.47,.35,.224)
+    local cyan=color(.20,.55,.56)
+    local function glyph(dx,dy,index,c)
+        if index==1 then -- wave
+            slab(dx-7,dy,13,3,c,28)
+            slab(dx+3,dy,13,3,c,-28)
+            slab(dx+12,dy,9,3,c,28)
+        elseif index==2 then -- ring
+            slab(dx,dy+8,15,3,c)
+            slab(dx,dy-8,15,3,c)
+            slab(dx-8,dy,3,14,c)
+            slab(dx+8,dy,3,14,c)
+        else -- wedge
+            slab(dx-5,dy,22,3,c,58)
+            slab(dx+5,dy,22,3,c,-58)
+            slab(dx,dy-8,21,3,c)
+        end
+    end
+    slab(0,7,440,226,darkness)
+    for i=0,5 do
+        local tone=.064+i*.007
+        slab(0,-95+i*15,432,13,color(tone,tone*.96,tone*.85))
+    end
+    for side=-1,1,2 do
+        slab(side*166,35,75,154,seam)
+        slab(side*176,37,48,142,rock,side*3)
+        slab(side*161,35,5,131,rim,side*3)
+        for i=0,3 do slab(side*175,-15+i*39,47,3,darkness,side*3) end
+        slab(side*139,89,50,21,rock,side*38)
+        slab(side*117,110,48,21,rock,side*21)
+    end
+    slab(0,119,204,15,rock)
+    slab(0,125,202,3,rim)
+    if r.room=="hall" then
+        for side=-1,1,2 do
+            local online=side==-1 and r.west or side==1 and r.east
+            slab(side*69,32,63,105,seam)
+            slab(side*69,30,51,96,darkness)
+            slab(side*69,86,59,3,online and cyan or rim)
+            slab(side*69,29,6,40,online and cyan or rock,side*14)
+        end
+    elseif r.room=="west" or r.room=="east" then
+        local online=r[r.room]
+        local accent=online and cyan or rim
+        local side=r.room=="west" and -1 or 1
+        slab(side*37,-6,122,17,seam)
+        slab(side*37,28,84,66,rock)
+        slab(side*37,64,100,14,accent)
+        slab(side*37,68,31,31,darkness,45)
+        if online then glyph(side*37,68,r[r.room.."_key"],accent)
+        else slab(side*37,68,7,7,accent,45) end
+        slab(-side*44,18,98,8,seam,side*15)
+    elseif r.room=="vault" then
+        slab(0,-3,122,15,seam)
+        slab(0,22,93,36,rock)
+        slab(0,42,99,10,r.retrieved and seam or rim)
+        if not r.retrieved then
+            slab(0,61,23,23,cyan,45)
+            slab(0,61,8,8,color(.58,.84,.80),45)
+        end
+    else
+        slab(0,14,122,18,seam)
+        slab(0,50,105,73,rock,4)
+        slab(0,82,91,5,rim,4)
+        glyph(-24,52,r.west_key,rim)
+        glyph(24,56,r.east_key,rim)
+        slab(1,33,64,3,seam,4)
+    end
+    slab(0,-61,438,84,color(.031,.043,.053,.96))
+end
 draw_ruin=function(self,message)
     local w=self.world
     local r=w.ruin
     frame(self,"РУИНЫ ЭРИДАНА IV")
     panel(self,383,374,480,338)
+    ruin_chamber(self,r)
     panel(self,890,374,476,338)
     text(self,383,505,room_labels[r.room],1.02,AMBER)
     text(self,890,505,"ПЕРЕХОДЫ И ДЕЙСТВИЯ",.84,MUTED)
@@ -748,24 +831,23 @@ draw_ruin=function(self,message)
         return save_checkpoint(self)
     end
     local function status()
-        text(self,383,267,"Запад: "..(r.west and "включено" or "нет")..
+        text(self,383,255,"Запад: "..(r.west and "включено" or "нет")..
             " · Восток: "..(r.east and "включено" or "нет"),.65,r.west and r.east and GREEN or MUTED)
     end
     if r.room=="entry" then
-        text(self,383,429,"На плите сохранились два знака.",.78,WHITE)
-        text(self,383,378,"Западное реле: "..ruins.glyphs[r.west_key],.91,WHITE)
-        text(self,383,338,"Восточное реле: "..ruins.glyphs[r.east_key],.91,WHITE)
+        text(self,383,318,"Знаки на плите",.67,MUTED)
+        text(self,383,291,"Запад: "..ruins.glyphs[r.west_key].."   ·   Восток: "..ruins.glyphs[r.east_key],.83,WHITE)
         button(self,890,415,358,"В распределительную",function() go("hall") end)
         status()
     elseif r.room=="hall" then
-        text(self,383,413,"Два реле питают печать хранилища.",.78,WHITE)
+        text(self,383,295,"Два реле питают печать хранилища.",.78,WHITE)
         status()
         button(self,890,452,358,"К западному реле",function() go("west") end)
         button(self,890,384,358,"К восточному реле",function() go("east") end)
         button(self,890,316,358,"В хранилище",function() go("vault") end)
         button(self,890,248,358,"Назад к надписи",function() go("entry") end)
     elseif r.room=="west" or r.room=="east" then
-        text(self,383,411,"Выберите знак с плиты у входа.",.78,WHITE)
+        text(self,383,295,"Выберите знак с плиты у входа.",.78,WHITE)
         status()
         for index,name in ipairs(ruins.glyphs) do
             local glyph=index
@@ -781,8 +863,8 @@ draw_ruin=function(self,message)
         button(self,890,248,358,"В распределительную",function() go("hall") end)
     else
         local detail=r.retrieved and "Архив уже в рюкзаке." or "Архив займёт одно место в рюкзаке."
-        text(self,383,411,detail,.78,WHITE)
-        text(self,383,361,"Доставка: "..ruins.value.." кр.",.91,AMBER)
+        text(self,383,303,detail,.78,WHITE)
+        text(self,383,267,"Доставка: "..ruins.value.." кр.",.91,AMBER)
         if not r.retrieved then
             button(self,890,415,358,"Забрать архив",function()
                 local ok=ruins.take(r,w,expedition.capacity)
