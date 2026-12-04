@@ -452,4 +452,86 @@ fi
 finish_probe
 start_phase landscape-16x9-resonator-reopen 540x960 960 540 "READY credits=6 expeditions=1 module=resonator"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, forest ruins and a persistent module purchase'
+# Continue from the known ship profile to the distinct station on Eridan II.
+start_phase landscape-16x9-station 540x960 960 540 "READY credits=6 expeditions=1 module=resonator"
+tap 640 225
+wait_log "MAP"
+tap 426 465
+wait_log "ORBIT ART planet=1:2"
+tap 810 200
+wait_log "LANDED seed=1636322549 planet=1:2 biome=frozen" 1 40
+wait_log "STATION ANCHOR x=438 y=255"
+station_move_x() {
+    local target=$1 margin=$2 position distance from to duration stops
+    for _ in {1..6}; do
+        position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
+            sub(/.*STOP x=/, ""); x=$1
+        }' "$log")
+        if ((position == 0)); then position=110; fi
+        if ((position >= target-margin && position <= target+margin)); then return; fi
+        distance=$((target-position))
+        from=240 to=490
+        if ((distance < 0)); then
+            distance=$((-distance))
+            from=490 to=240
+        fi
+        duration=$((distance*6))
+        if ((duration < 250)); then duration=250; fi
+        if ((duration > 1400)); then duration=1400; fi
+        stops=$(grep -Fc 'EXODUS TOUCH STOP x=' "$log" || true)
+        swipe "$from" "$to" "$duration"
+        wait_log "STOP x=" "$((stops+1))"
+    done
+    position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
+        sub(/.*STOP x=/, ""); x=$1
+    }' "$log")
+    ((position >= target-margin && position <= target+margin)) ||
+        report_error "Station route did not reach x=$target (x=$position)"
+}
+station_move_x 438 19
+adb exec-out screencap -p > "$reports/$phase-door.png"
+tap 640 80
+wait_log "STATION ROOM airlock"
+adb exec-out screencap -p > "$reports/$phase-clue.png"
+read -r sign offset < <(sed -nE 's/.*STATION ROOM airlock sign=([1-3]) offset=([12]).*/\1 \2/p' "$log" | tail -1)
+right=$(((sign-1+offset)%3+1))
+tap 890 413
+wait_log "STATION ROOM junction"
+tap 890 383
+wait_log "STATION ROOM junction" 2
+if grep -Fq 'EXODUS TOUCH STATION ROOM cache' "$log"; then
+    report_error "Station archive chamber opened without power"
+fi
+tap 890 452
+wait_log "STATION ROOM console"
+for ((dial=2;dial<=sign;dial++)); do
+    tap 890 454
+    wait_log "left=$dial right=1 powered=false"
+done
+for ((dial=2;dial<=right;dial++)); do
+    tap 890 386
+    wait_log "left=$sign right=$dial powered=false"
+done
+tap 890 318
+wait_log "STATION ROOM console sign=$sign offset=$offset left=$sign right=$right powered=true"
+adb exec-out screencap -p > "$reports/$phase-circuit.png"
+tap 890 249
+wait_log "STATION ROOM junction" 3
+tap 890 383
+wait_log "STATION ROOM cache"
+tap 890 413
+wait_log "STATION RECORD cargo=2 value=30"
+adb exec-out screencap -p > "$reports/$phase-record.png"
+tap 640 123
+wait_log "STATION ANCHOR x=438 y=255" 2
+station_move_x 110 27
+wait_log "SETTLEMENT outcome=extracted reward=30" 1 16
+wait_log "SAVED credits=36 expeditions=2"
+wait_log "STATION RECORD BANKED archives=2"
+wait_log "TERMINAL BACKUP saved=true"
+adb exec-out screencap -p > "$reports/$phase-extracted.png"
+finish_probe
+
+start_phase landscape-16x9-station-reopen 540x960 960 540 "READY credits=36 expeditions=2 module=resonator"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, both ruins and a persistent module purchase'

@@ -27,6 +27,9 @@ function M.rasterize(world,width,height,checkpoint)
             veins[#veins+1]={x=resource.x*width/1120,y=height-resource.y*height/510,slope=resource.vein}
         end
     end
+    local station=world.frozen_station and world.frozen_station.anchor
+    local station_x,station_y
+    if station then station_x,station_y=station.x*width/1120,height-station.y*height/510 end
     local pixels={}
     for y=0,height-1 do
         if y%5==0 then checkpoint() end
@@ -75,6 +78,23 @@ function M.rasterize(world,width,height,checkpoint)
                     local seam=unit(1-abs(dx)/22)*unit(1-abs(dy)/4)
                     local glint=seam*(.72+.28*sin(dx*1.6+y*.65))
                     r,g,b=mix(r,38,seam*.79)+glint*37,mix(g,124,seam*.56)+glint*63,mix(b,157,seam*.5)+glint*48
+                end
+            end
+            if station and abs(x-station_x)<34 and abs(y-station_y)<22 then
+                local dx,dy=x-station_x,y-station_y
+                local flank=abs(dx+dy*.40)
+                local inward=dy>=-13 and dy<=7 and flank<22+dy*.25
+                local sweep=abs(dx*.83+dy*.31)
+                if inward then
+                    local metal=98+unit((5-dy)/15)*41+shade*.31
+                    r,g,b=metal*.58,metal*.85,metal*.98
+                    if dy<-8+sin(dx*.10)*1.7 then r,g,b=r+26,g+23,b+19 end
+                    if dy>1 and sweep<7 then r,g,b=28,75,91 end
+                    if dy>=-3 and dy<=-1 and flank>11 and flank<16 then r,g,b=92,214,224 end
+                    if dy>5 or flank>20+dy*.25 then r,g,b=r*.66,g*.75,b*.81 end
+                elseif abs(dx+dy*.36)<27 and dy>2 and dy<17 then
+                    local shadow=unit((17-dy)/11)*.38
+                    r,g,b=r*(1-shadow),g*(1-shadow),b*(1-shadow*.81)
                 end
             end
             pixels[#pixels+1]=rgb(r*vignette,g*vignette,b*vignette)
