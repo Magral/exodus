@@ -117,9 +117,20 @@ local function hurt(player,damage)
     player.shield=player.shield-absorb
     player.hp=math.max(0,player.hp-(damage-absorb))
 end
+-- Presentation probes this only during a visible wind-up; the same reach
+-- and line-of-sight conditions decide whether the strike can actually land.
+local function clear_attack(e,p,d,shelves,kind)
+    return not shelves or (d<=kind.leash^2 and navigation.clear_segment(shelves,e.x,e.y,p.x,p.y))
+end
+function M.threatens_player(w,e)
+    if not e.windup or e.hp<=0 then return false end
+    local kind=FOREST_FAUNA[e.family] or ICE_WARDEN
+    local d=dist2(w.player,e)
+    return d<=kind.reach^2 and clear_attack(e,w.player,d,w.ice_shelves,kind)
+end
 local function territorial_enemy(e,p,threat,dt,d,shelves)
     local kind=FOREST_FAUNA[e.family] or ICE_WARDEN
-    local clear=not shelves or (d<=kind.leash^2 and navigation.clear_segment(shelves,e.x,e.y,p.x,p.y))
+    local clear=clear_attack(e,p,d,shelves,kind)
     if e.windup then
         e.windup=e.windup-dt
         if e.windup<=0 then

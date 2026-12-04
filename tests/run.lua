@@ -52,7 +52,7 @@ end
 local guarded,guard=encounter(21)
 assert(guard.family=="sentinel")
 e.step(guarded,1/30)
-assert(guard.windup and guarded.player.shield==e.max_shield)
+assert(guard.windup and guarded.player.shield==e.max_shield and e.threatens_player(guarded,guard))
 for _=1,20 do e.step(guarded,1/30) end
 assert(guarded.player.shield<e.max_shield and not guard.exposed)
 local dodged,other=encounter(21)
@@ -63,6 +63,7 @@ assert(dodged.player.shield==e.max_shield and not other.active)
 local countered,open_guard=encounter(21)
 e.step(countered,1/30)
 countered.player.x=open_guard.x-65
+assert(not e.threatens_player(countered,open_guard))
 for _=1,20 do e.step(countered,1/30) end
 assert(open_guard.exposed and open_guard.recovery>0 and countered.player.shield==e.max_shield)
 countered.player.cooldown=0

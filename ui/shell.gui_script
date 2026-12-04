@@ -562,6 +562,7 @@ local function refresh(self,dt)
         local nodes=self.resources[i]
         gui.set_enabled(nodes[1],not r.taken); gui.set_enabled(nodes[2],not r.taken)
     end
+    local in_danger, exposed_nearby=false,false
     for i,e in ipairs(w.enemies) do
         local nodes=self.enemies[i]
         local x,y,scale=ground(e)
@@ -572,6 +573,8 @@ local function refresh(self,dt)
         if nodes.warning then
             local showing=e.hp>0 and e.windup~=nil
             local exposed=e.hp>0 and e.exposed==true
+            in_danger=in_danger or (showing and expedition.threatens_player(w,e))
+            exposed_nearby=exposed_nearby or exposed
             if exposed and not nodes.exposed and self.touch_probe then
                 probe(self,"FAUNA EXPOSED family=%s",e.family)
             end
@@ -631,9 +634,27 @@ local function refresh(self,dt)
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
     update_meter(hud.shield,w.player.shield,expedition.max_shield)
     readout(hud.cargo,string.format("Груз %d/%d · %d кр.",w.cargo,expedition.capacity,w.value))
+    if w.shot and w.shot.counter and self.last_shot~=w.shot then
+        self.counter_confirmation=w.time+.78
+        probe(self,"FAUNA COUNTER")
+    end
+    local confirmed=self.counter_confirmation and self.counter_confirmation>w.time
+    local cue=in_danger and "dodge" or confirmed and "counter" or exposed_nearby and "opening" or "none"
     local high=w.threat>=.55
-    readout(hud.threat,"Угроза  "..(high and "высокая" or w.threat>=.25 and "средняя" or "низкая"))
-    gui.set_color(hud.threat,high and AMBER or WHITE)
+    if cue=="dodge" then
+        readout(hud.threat,"Атака! Отойдите")
+        gui.set_color(hud.threat,AMBER)
+    elseif cue=="counter" or cue=="opening" then
+        readout(hud.threat,cue=="counter" and "Контратака!" or "Враг открыт")
+        gui.set_color(hud.threat,GREEN)
+    else
+        readout(hud.threat,"Угроза  "..(high and "высокая" or w.threat>=.25 and "средняя" or "низкая"))
+        gui.set_color(hud.threat,high and AMBER or WHITE)
+    end
+    if hud.combat_cue~=cue then
+        hud.combat_cue=cue
+        if cue~="none" then probe(self,"COMBAT CUE %s",cue) end
+    end
     local progress=math.min(100,math.floor(w.extraction/w.extract_time*100))
     local pad=self.extraction_pad
     local has_cargo=w.cargo>0
@@ -678,7 +699,6 @@ local function refresh(self,dt)
             gui.set_color(self.shot_jump,color(.64,.73,1,remaining*.81))
             if self.last_shot~=w.shot then probe(self,"MODULE ARC jumped") end
         end
-        if w.shot.counter and self.last_shot~=w.shot then probe(self,"FAUNA COUNTER") end
     end
     self.last_shot=w.shot
 end
@@ -820,6 +840,7 @@ draw_world=function(self)
         }
     end
     self.actor_x,self.actor_facing=nil,1
+    self.last_shot,self.counter_confirmation=self.world.shot,nil
     self.player_shadow=artwork(self,"ground_shadow",0,0,41,16)
     self.player=artwork(self,"suit",0,0,50,54)
     self.shot=disc(self,17,color(.99,.75,.28,.8))
