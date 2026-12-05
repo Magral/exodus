@@ -656,6 +656,11 @@ finish_probe
 start_phase landscape-16x9-lab-reopen 540x960 960 540 "READY credits=$reduced expeditions=2 module=resonator"
 tap 207 265
 wait_log "SURVEY LAB owned=true active=true credits=$reduced"
+tap 280 125
+wait_log "WORKSHOP VIEW owned=false installed=false"
+adb exec-out screencap -p > "$reports/$phase-workshop.png"
+tap 640 125
+wait_log "SURVEY LAB owned=true active=true credits=$reduced" 2
 tap 1000 125
 wait_log "SPECIALIZATION VIEW id=Штатный scout=true cargo=false"
 tap 278 319
@@ -664,7 +669,7 @@ wait_log "SPECIALIZATION VIEW id=Следопыт scout=true cargo=false"
 sleep .35
 adb exec-out screencap -p > "$reports/$phase-scout.png"
 tap 458 125
-wait_log "SURVEY LAB owned=true active=true credits=$reduced" 2
+wait_log "SURVEY LAB owned=true active=true credits=$reduced" 3
 tap 640 125
 tap 805 308
 wait_log "MODULE SELECT id=focus"
