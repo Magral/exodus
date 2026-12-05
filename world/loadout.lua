@@ -5,7 +5,9 @@ local kits={
     arc={name="Разряд",detail="Ближе, но задевает вторую цель",range=145,damage=10,cooldown=.53,
         jump_range=78,jump_damage=7},
     resonator={name="Резонатор",detail="Меньше дальность; сильнее по открытой цели",
-        range=118,damage=8,cooldown=.52,counter_bonus=15,price=18}
+        range=118,damage=8,cooldown=.52,counter_bonus=15,price=18},
+    focus={name="Фокус",detail="На месте сильнее; на ходу слабее Импульса",
+        range=134,damage=7,cooldown=.62,steady_bonus=10}
 }
 function M.id(id) return kits[id] and id or "pulse" end
 function M.price(id) return kits[id] and (kits[id].price or 0) end

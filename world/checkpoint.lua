@@ -38,7 +38,7 @@ function M.restore(data,p,catalog)
         if planet then break end
     end
     if not planet or data.seed~=genesis.expedition_seed(p.seed,planet,p.expeditions) then return end
-    if data.module=="resonator" and p.resonator_owned~=true then return end
+    if data.module~=profile.equipped(p) then return end
     if data.survey ~= nil and data.survey ~= true then return end
     local survey=profile.survey_enabled(p)
     if (data.survey==true) ~= survey then return end

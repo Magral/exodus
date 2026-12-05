@@ -238,9 +238,12 @@ function M.step(w, dt)
     end
     if nearest and p.cooldown <= 0 and p.hp>0 then
         local counter=nearest.exposed==true
-        nearest.hp=math.max(0,nearest.hp-kit.damage-(counter and (kit.counter_bonus or 6) or 0))
+        -- Holding into a barrier is not aiming; release the stick and stop.
+        local focused=kit.steady_bonus and not w.axis_x and p.x==previous_x and p.y==previous_y
+        local damage=kit.damage+(focused and kit.steady_bonus or 0)+(counter and (kit.counter_bonus or 6) or 0)
+        nearest.hp=math.max(0,nearest.hp-damage)
         nearest.exposed=nil
-        w.shot={x=nearest.x,y=nearest.y,counter=counter,until_time=w.time+M.impact_seconds}
+        w.shot={x=nearest.x,y=nearest.y,counter=counter,focused=focused,until_time=w.time+M.impact_seconds}
         if kit.jump_range then
             local second, distance=nil,kit.jump_range^2
             for _,e in ipairs(w.enemies) do

@@ -134,16 +134,17 @@ ship=function(self)
     text(self,640,416,"БОЕВОЙ МОДУЛЬ",.72,color(.59,.77,.81))
     local current=profile.equipped(self.profile)
     local module_notice=text(self,640,267,loadout.get(current).detail,.68,color(.66,.80,.83))
-    for index,id in ipairs({"pulse","arc","resonator"}) do
+    for index,id in ipairs({"pulse","arc","resonator","focus"}) do
         -- Local loop value captured independently in Lua 5.1.
         local choice=id
-        local upgrade=choice=="resonator"
-        local x,y=upgrade and 640 or 475+(index-1)*330,upgrade and 308 or 369
+        local upgrade=index>2
+        local x,y=475+((index-1)%2)*330,upgrade and 308 or 369
         local selected=choice==current
         local owned=not upgrade or self.profile.resonator_owned==true
         local label=loadout.get(choice).name
-        if not owned then label="Купить: "..label.." · "..loadout.price(choice).." кр." end
-        local node=rect(self,x,y,upgrade and 316 or 285,upgrade and 46 or 56,
+        if choice=="resonator" and not owned then label="Купить: "..label.." · "..loadout.price(choice).." кр." end
+        if choice=="focus" and not self.profile.eridan_signal_done then label=label.." · закрыт" end
+        local node=rect(self,x,y,285,upgrade and 46 or 56,
             selected and color(.17,.43,.45) or color(.10,.24,.31))
         text(self,x,y,label,upgrade and .72 or .91)
         if selected then rect(self,x,y-(upgrade and 18 or 23),180,2,color(.57,.84,.79)) end
@@ -151,7 +152,8 @@ ship=function(self)
             if choice==current then return end
             local candidate,bought=profile.equip(self.profile,choice)
             if not candidate then
-                gui.set_text(module_notice,"Не хватает кредитов. Резонатор усиливает контратаку.")
+                gui.set_text(module_notice,bought=="contract" and "Фокус: завершите «Сверку сигнала»."
+                    or "Не хватает кредитов. Резонатор усиливает контратаку.")
                 probe(self,"MODULE UNAVAILABLE id=%s",choice)
                 return
             end
@@ -299,7 +301,7 @@ draw_contract=function(self)
     text(self,640,418,"Дойдите до маяка и дождитесь окончания сканирования.",.84)
     text(self,640,368,"Идите вдоль проходов между ледяными уступами.",.77,color(.68,.81,.82))
     text(self,640,339,"Страж предупреждает об атаке: отойдите из круга.",.76,color(.68,.81,.82))
-    text(self,640,288,"Бонус при доставке обоих грузов: +"..contracts.bonus.." кр.",.91,color(.92,.74,.46))
+    text(self,640,288,"Бонус: +"..contracts.bonus.." кр. и модуль «Фокус»",.91,color(.92,.74,.46))
     self.notice=text(self,640,233,"Обычная высадка доступна с карты.",.65,color(.64,.79,.80))
     button(self,470,160,262,"К карте",function() map(self) end)
     button(self,806,160,320,"Принять и высадиться",function() landing(self,contracts.id) end)
@@ -730,7 +732,10 @@ local function refresh(self,dt)
         local remaining=math.max(0,(w.shot.until_time-w.time)/expedition.impact_seconds)
         place(self.shot,x,y,scale*(1.15-remaining*.35),0,8)
         gui.set_color(self.shot,w.shot.counter and color(.52,.98,.90,remaining)
-            or color(.99,.75,.32,remaining*.82))
+            or w.shot.focused and color(.71,.70,1,remaining) or color(.99,.75,.32,remaining*.82))
+        if w.module=="focus" and self.last_shot~=w.shot then
+            probe(self,"MODULE FOCUS steady=%s",tostring(w.shot.focused==true))
+        end
         if w.shot.jump then
             local jx,jy,js=ground(w.shot.jump)
             place(self.shot_jump,jx,jy,js*(1.15-remaining*.35),0,8)
@@ -1266,7 +1271,7 @@ settle=function(self)
     text(self,640,440,(extracted and "Доставлено ресурсов: " or "Потеряно ресурсов: ")..w.cargo,1.1)
     local payout=text(self,640,390,extracted and "Кредиты за доставку: "..reward or "Кредиты на борту: "..self.profile.credits,1.1)
     if w.contract then
-        text(self,640,351,bonus>0 and ("Добыча: "..base_reward.."  ·  Контракт: +"..bonus)
+        text(self,640,351,bonus>0 and ("Добыча: "..base_reward.."  ·  Контракт: +"..bonus.."  ·  Фокус открыт")
             or "Контракт не завершён: бонус не начислен.",.72,bonus>0 and GREEN or MUTED)
     elseif extracted and w.beacon and w.beacon.taken then
         text(self,640,351,"Данные маяка на борту",.80,AMBER)
