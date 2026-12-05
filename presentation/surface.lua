@@ -106,7 +106,7 @@ function M.rasterize(w, checkpoint)
         for x=0,M.width-1 do
             local fx=x*29/M.width
             local relief=hills(fx,fy)
-            local grade=hills(fx+.035,fy+.11)-hills(fx,fy)
+            local grade=hills(fx+.035,fy+.11)-relief
             local leaf=canopy(x*17/M.width,y*9/M.height)
             local pebble=(rng:next_integer()-1)/2147483646
             local grain=(pebble-.5)*8 + sin(x*.41+y*.67+relief*16)*2
@@ -129,7 +129,17 @@ function M.rasterize(w, checkpoint)
             -- Damp, shaded ground and warm exposed shoulders use the same height field.
             local moss=unit((leaf+.31*relief-.56)*5)*unit((rut-15)/45)*(1-flood*.7)
             local stone_dust=unit((relief-.45)*4)*unit(1-abs(rut-22)/14)
-            r,g,b=r+moss*11+stone_dust*19,g+moss*18+stone_dust*12,b-moss*4+stone_dust*5
+            -- Moss encroaches unevenly from both shoulders. Exposed soil
+            -- catches breaks in the canopy; the same light reveals the grain.
+            local patch=unit((leaf+.8*relief-.79)*3.9)
+            local tread=unit((33-rut)/26)
+            local warm=tread*(.21+shaft*.79)*(.45+.55*patch)
+            local damp=tread*unit((.48-relief)*6)*(.35+canopy_shade)
+            local tuft=unit((leaf+.48*relief-.62)*9)*unit(1-abs(rut-27)/13)
+            local grit=grain*(.62+warm*1.35)
+            r,g,b=r+moss*11+stone_dust*19+warm*64-damp*33+grit,
+                g+moss*18+stone_dust*12+warm*35-damp*14+tuft*17+grit,
+                b-moss*4+stone_dust*5+warm*13+damp*3-tuft*6+grit
             pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*38+clearing*13+haze*7)*vignette),
                 channel((g+shade+glint+shaft*25+clearing*9+haze*16)*vignette),
                 channel((b+shade+glint+shaft*11+clearing*4+haze*22)*vignette),255)
@@ -143,6 +153,27 @@ function M.rasterize(w, checkpoint)
         local lit=rng:float(.18,.48)
         shade_ellipse(pixels,x+1,y+1,spread+1,2.1,14,20,19,lit)
         shade_ellipse(pixels,x,y,spread,1.3,103,109,91,lit)
+    end
+    -- Flat gravel and broken slate catch grazing light on the shoulders.
+    -- They have no collision and use a separate stream from flora and POIs.
+    local gravel=rng:fork("eridan.trail.debris.v1")
+    for clump=1,52 do
+        if clump==27 then checkpoint() end
+        local x=gravel:integer(13,M.width-13)
+        local side=clump%2==0 and 1 or -1
+        local y=floor(trail_y[x])+side*gravel:integer(15,35)
+        if clear_ground(w,x,y,8) then
+            local light=unit((y-77)/96)
+            for i=1,gravel:integer(3,8) do
+                local sx,sy=x+gravel:integer(-11,11),y+gravel:integer(-4,4)
+                local rx=gravel:integer(1,5)*(.65+.35*light)
+                local ry=rx*.43+.45
+                local value=gravel:integer(5,28)+light*20
+                shade_ellipse(pixels,sx+.8,sy+.6,rx+1.4,ry+1,19,25,20,.72)
+                shade_ellipse(pixels,sx,sy,rx,ry,88+value,92+value,69+value,.72)
+                shade_ellipse(pixels,sx-.6,sy-.5,max(1,rx*.74),max(1,ry*.68),150+value,147+value,116+value,.53)
+            end
+        end
     end
     local function paint(x,y,r,g,b,opacity)
         if x>=0 and x<M.width and y>=0 and y<M.height then blend(pixels,y*M.width+x+1,r,g,b,opacity) end
