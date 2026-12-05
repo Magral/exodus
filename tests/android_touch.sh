@@ -210,8 +210,10 @@ finish_probe() {
 }
 
 start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0 module=pulse"
-tap 640 308
+tap 475 308
 wait_log "MODULE UNAVAILABLE id=resonator"
+tap 805 308
+wait_log "MODULE UNAVAILABLE id=focus"
 if grep -Fq 'EXODUS TOUCH MODULE PURCHASE' "$log"; then
     report_error "A module was bought without enough credits"
 fi
@@ -451,13 +453,13 @@ finish_probe
 start_phase landscape-16x9-ruins-reopen 540x960 960 540 "READY credits=24 expeditions=1 module=pulse"
 grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
     report_error "The completed ruin expedition reopened instead of the ship"
-tap 640 308
+tap 475 308
 wait_log "MODULE PURCHASE id=resonator credits=6"
 wait_log "MODULE SELECT id=resonator"
 adb exec-out screencap -p > "$reports/$phase-resonator.png"
 tap 475 369
 wait_log "MODULE SELECT id=pulse"
-tap 640 308
+tap 475 308
 wait_log "MODULE SELECT id=resonator" 2
 if [[ $(grep -Fc 'EXODUS TOUCH MODULE PURCHASE id=resonator' "$log") -ne 1 ]]; then
     report_error "Selecting an owned module charged credits again"
@@ -638,9 +640,15 @@ start_phase landscape-16x9-lab-reopen 540x960 960 540 "READY credits=$reduced ex
 tap 207 265
 wait_log "SURVEY LAB owned=true active=true credits=$reduced"
 tap 640 125
-# A normal forest landing still works; the active scanner adjusts mission
-# timers independently of the already equipped combat module.
+tap 805 308
+wait_log "MODULE SELECT id=focus"
+adb exec-out screencap -p > "$reports/$phase-focus.png"
+finish_probe
+
+start_phase landscape-16x9-focus-reopen 540x960 960 540 "READY credits=$reduced expeditions=2 module=focus"
+# A normal forest landing uses the contract reward and the scanner together.
 land
 wait_log "SURVEY FLIGHT scan=0.75 extraction=1.88"
+wait_log "MODULE ACTIVE id=focus"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract and scanner'

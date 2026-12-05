@@ -72,7 +72,7 @@ e.step(countered,1/30)
 assert(old_hp-open_guard.hp==18 and not open_guard.exposed and countered.shot.counter)
 for _=1,5 do e.step(countered,1/30) end
 assert(not countered.shot)
-local function module_encounter(id,shelves,exposed)
+local function module_encounter(id,shelves,exposed,moving)
     local world=e.new(21,nil,id)
     world.player.x,world.player.y=390,255
     world.ice_shelves=shelves
@@ -83,9 +83,10 @@ local function module_encounter(id,shelves,exposed)
     world.enemies={primary,secondary,passive}
     if exposed then primary.exposed,primary.recovery=true,.5 end
     local before1,before2,before3=primary.hp,secondary.hp,passive.hp
+    if moving then e.target(world,410,255) end
     e.step(world,1/30)
     assert(world.shot and passive.hp==before3)
-    return before1-primary.hp,before2-secondary.hp,world.shot.jump
+    return before1-primary.hp,before2-secondary.hp,world.shot.jump,world.shot.focused
 end
 local impact,spread=module_encounter(nil)
 assert(impact==12 and spread==0)
@@ -102,6 +103,21 @@ impact,spread=module_encounter("resonator")
 assert(impact==8 and spread==0)
 impact,spread=module_encounter("resonator",nil,true)
 assert(impact==23 and spread==0)
+local steady
+impact,spread,jump,steady=module_encounter("focus")
+assert(impact==17 and spread==0 and not jump and steady)
+impact,spread,jump,steady=module_encounter("focus",nil,nil,true)
+assert(impact==7 and spread==0 and not jump and not steady)
+do
+    local newcomer=profile.new(22)
+    local failed,why=profile.equip(newcomer,"focus")
+    assert(not failed and why=="contract")
+    newcomer.module="focus"
+    assert(profile.equipped(newcomer)=="pulse")
+    newcomer.eridan_signal_done=true
+    local reward,charged=profile.equip(newcomer,"focus")
+    assert(not charged and reward.credits==0 and profile.copy(reward).module=="focus")
+end
 do
     local low=profile.new(22)
     low.credits=17
