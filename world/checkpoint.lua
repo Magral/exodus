@@ -79,7 +79,10 @@ function M.restore(data,p,catalog)
     if echo~=nil and (not ice_echo.available(p,planet) or type(echo)~="table"
         or not in_range(echo[1],0,ice_echo.hp) or echo[1]%1~=0
         or not in_range(echo[2],0,ice_echo.cycle) or echo[2]==ice_echo.cycle) then return end
-    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig,field_clamp,echo~=nil)
+    local station=data.frozen_station
+    local pressure=type(station)=="table" and station.pressure~=nil
+    if pressure and (p.echo_logged~=true or not ice_echo.available(p,planet)) then return end
+    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig,field_clamp,echo~=nil,pressure)
     if g then w.guardian.hp,w.guardian.age=g[1],g[2] end
     if echo then w.echo.hp,w.echo.age=echo[1],echo[2] end
     w.anomaly_hit=data.anomaly_hit
@@ -110,6 +113,9 @@ function M.restore(data,p,catalog)
     if data.frozen_station~=nil then
         if not w.frozen_station or not frozen_station.restore(w.frozen_station,data.frozen_station) then return end
         if w.frozen_station.retrieved then w.cargo,w.value=w.cargo+1,w.value+frozen_station.value end
+        if w.frozen_station.pressure and w.frozen_station.pressure.taken then
+            w.cargo,w.value=w.cargo+1,w.value+frozen_station.pressure_value
+        end
     else
         -- Old frozen expeditions resume in the original sector; the station
         -- appears on their next landing, not halfway through a saved run.

@@ -439,7 +439,8 @@ map=function(self,selected)
             function() draw_contract(self,next_contract) end)
     elseif planet.id==contracts.planet and self.profile.eridan_thermal_done then
         text(self,1090,200,"Контракты выполнены",.68,color(.49,.77,.68))
-        text(self,1090,165,ice_echo.available(self.profile,planet) and "Эхо станции · на радаре"
+        text(self,1090,165,field_journal.stage(self.profile)==4 and "Напорная камера открыта"
+            or ice_echo.available(self.profile,planet) and "Эхо станции · на радаре"
             or "Разлом доступен на радаре",.57,color(.72,.71,1))
         probe(self,"CONTRACT COMPLETE %s",contracts.thermal)
     elseif guardian.available(self.profile,planet) then
@@ -556,7 +557,7 @@ local function cargo_manifest(self,x,center_y,title)
     local w=self.world
     local rows=expedition.inventory(w)
     if #rows==0 then return end
-    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража","Резонатор станции"}
+    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража","Резонатор станции","Мембрана камеры"}
     local h=94+24*#rows
     local top=center_y+h/2
     panel(self,x,center_y,274,h)
@@ -1494,7 +1495,8 @@ draw_ruin=function(self,message)
     end)
     probe(self,"RUIN ROOM %s",r.room)
 end
-local station_titles={airlock="ОБЛЕДЕНЕЛЫЙ ШЛЮЗ",junction="КОРИДОР СТАНЦИИ",console="КОНТУР ПИТАНИЯ",cache="ХОЛОДНОЕ ХРАНИЛИЩЕ"}
+local station_titles={airlock="ОБЛЕДЕНЕЛЫЙ ШЛЮЗ",junction="КОРИДОР СТАНЦИИ",console="КОНТУР ПИТАНИЯ",cache="ХОЛОДНОЕ ХРАНИЛИЩЕ",pressure="НАПОРНАЯ КАМЕРА"}
+local valve_names={"Синий","Янтарный","Белый"}
 local function station_interior(self,s)
     local x,y=383,379
     local steel=color(.12,.22,.29)
@@ -1524,6 +1526,14 @@ local function station_interior(self,s)
             local needle=rect(self,cx,y+14,4,27,light)
             gui.set_rotation(needle,vmath.vector3(0,0,(2-value)*66))
         end
+    elseif s.room=="pressure" then
+        for i,tint in ipairs({ice,amber,WHITE}) do
+            local ax=x+(i-2)*39
+            local gauge=disc(self,28,color(.09,.20,.25)); gui.set_position(gauge,v(ax,y+14))
+            local handle=rect(self,ax,y+14,4,21,tint)
+            gui.set_rotation(handle,vmath.vector3(0,0,i*38))
+        end
+        rect(self,x,y-9,105,5,s.pressure.step==3 and GREEN or light)
     elseif s.room=="cache" and not s.retrieved then
         rect(self,x,y+11,58,40,color(.22,.50,.61))
         rect(self,x,y+11,49,6,ice)
@@ -1556,6 +1566,7 @@ draw_frozen_station=function(self,message)
         button(self,890,452,358,"К пульту питания",function() go("console") end)
         button(self,890,383,358,"В холодное хранилище",function() go("cache") end)
         button(self,890,314,358,"Назад к шлюзу",function() go("airlock") end)
+        if s.pressure then button(self,890,246,358,"В напорную камеру",function() go("pressure") end) end
     elseif s.room=="console" then
         text(self,383,280,clue,.66,MUTED)
         text(self,383,250,s.powered and "Контур запитан." or "Шкала: 1 → 2 → 3 → 1",.76,WHITE)
@@ -1575,6 +1586,35 @@ draw_frozen_station=function(self,message)
             end)
         end
         button(self,890,249,358,"В коридор",function() go("junction") end)
+    elseif s.room=="pressure" then
+        local p=s.pressure
+        local first=valve_names[s.sign]
+        local direction=s.offset==1 and "вперёд" or "назад"
+        text(self,383,287,"Порядок на схеме: синий → янтарный → белый.",.58,WHITE)
+        text(self,383,263,"Старт: "..first.."  ·  дальше "..direction.." по кругу.",.68,WHITE)
+        text(self,383,237,p.taken and "Мембрана в рюкзаке."
+            or p.step==3 and "Давление выровнено. Мембрана · 30 кр."
+            or ("Вентили: "..p.step.." из 3"),.67,p.step==3 and GREEN or AMBER)
+        if p.step<3 then
+            for index,name in ipairs(valve_names) do
+                local valve=index
+                button(self,890,453-(index-1)*68,358,name,function()
+                    local ok=frozen_station.vent(s,valve)
+                    save_station()
+                    probe(self,"PRESSURE VALVE step=%d",p.step)
+                    draw_frozen_station(self,not ok and "Порядок сброшен. Сверьте схему." or nil)
+                end)
+            end
+        elseif not p.taken then
+            button(self,890,414,358,"Забрать мембрану",function()
+                local ok=frozen_station.take_pressure(s,w,w.capacity)
+                local saved=ok and save_station()
+                if ok then probe(self,"PRESSURE CARGO cargo=%d value=%d",w.cargo,w.value) end
+                draw_frozen_station(self,not ok and "Рюкзак заполнен."
+                    or saved and "Мембрана в рюкзаке. Вернитесь к катеру." or "Мембрана взята. Сохранение недоступно.")
+            end)
+        end
+        button(self,890,248,358,"В коридор",function() go("junction") end)
     else
         text(self,383,280,s.retrieved and "Запись уже в рюкзаке." or "Запись эфира · одно место",.78,WHITE)
         text(self,383,252,"Доставка: "..frozen_station.value.." кр.",.83,AMBER)
@@ -1634,7 +1674,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet))
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet),field_journal.stage(candidate)==4)
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
