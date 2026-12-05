@@ -507,7 +507,8 @@ station_move_x() {
             from=490 to=240
         fi
         duration=$((distance*6))
-        if ((duration < 250)); then duration=250; fi
+        # 250 ms travelled about 33 units on API 35, skipping the narrow beacon approach.
+        if ((duration < 130)); then duration=130; fi
         if ((duration > 1400)); then duration=1400; fi
         stops=$(grep -Fc 'EXODUS TOUCH STOP x=' "$log" || true)
         swipe "$from" "$to" "$duration"
