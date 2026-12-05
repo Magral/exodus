@@ -1,3 +1,4 @@
+local field_journal=require "world.field_journal"
 local state = require "core.state"
 local clock = require "core.clock"
 local profile = require "persistence.profile"
@@ -26,6 +27,10 @@ local TOUCH, POINTER, TOUCH_SOURCE = hash("touch"), hash("pointer"), hash("touch
 local ox,oy=80,100
 local function v(x,y) return vmath.vector3(x,y,0) end
 local function color(r,g,b,a) return vmath.vector4(r,g,b,a or 1) end
+local WHITE=color(.85,.93,.97)
+local MUTED=color(.55,.70,.78)
+local GREEN=color(.44,.80,.62)
+local AMBER=color(.97,.71,.35)
 local function rect(self,x,y,w,h,c)
     local n=gui.new_box_node(v(x,y),v(w,h))
     gui.set_color(n,c); self.nodes[#self.nodes+1]=n; return n
@@ -94,7 +99,7 @@ local function check_release(self)
         probe(self,"VERSION CHECK result=%s",result)
     end)
 end
-local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab,draw_specialization
+local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab,draw_specialization,draw_field_journal
 local function hangar_decoration(self)
     local accent=color(.26,.64,.65)
     rect(self,640,618,1080,1.5,color(.18,.37,.42))
@@ -128,6 +133,7 @@ ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
     hangar_decoration(self)
     button(self,207,265,186,"Лаборатория",function() draw_lab(self) end)
+    button(self,1073,265,186,"Журнал",function() draw_field_journal(self) end)
     rect(self,640,422,650,344,color(.075,.13,.17))
     rect(self,640,594,650,2,color(.28,.65,.65))
     text(self,640,545,"КОРАБЛЬ",1.30)
@@ -172,6 +178,35 @@ ship=function(self)
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
     button(self,640,145,330,"Проверить версию",function() check_release(self) end)
     self.release_notice=text(self,640,90,self.release_status or ("Версия "..self.installed_version),.72,color(.64,.79,.80))
+end
+draw_field_journal=function(self)
+    frame(self,"ПОЛЕВОЙ ЖУРНАЛ  ·  СИСТЕМА ЭРИДАНА")
+    local stage=field_journal.stage(self.profile)
+    local entries={
+        {"I", "СВЕРКА СИГНАЛА", "ЭРИДАН II · ЛЕДЯНАЯ СТАНЦИЯ",
+            "Доставьте запись станции и скан маяка одной вылазкой.",
+            "Станция и маяк передавали один сигнал, но в разном ритме."},
+        {"II", "ТЕРМОСЛЕД", "ЭРИДАН II · РАЗЛОМ",
+            "Вынесите пробу из разлома без попадания под выброс.",
+            "Пульсация пробы повторяет ритм старого лесного архива."},
+        {"III", "ЯДРО АРХИВА", "ЭРИДАН IV · ЛЕСНОЕ УЩЕЛЬЕ",
+            "Найдите Стража и доставьте его ядро на корабль.",
+            "Ядро не подавало сигнал бедствия. Оно сверяло две станции."},
+    }
+    for i,entry in ipairs(entries) do
+        local y=553-(i-1)*129
+        local known,next_entry=stage>=i,stage==i-1
+        local accent=known and GREEN or next_entry and AMBER or MUTED
+        rect(self,640,y,950,110,known and color(.075,.16,.18) or color(.063,.105,.15))
+        rect(self,169,y,5,110,accent)
+        gui.set_position(disc(self,38,color(.12,.25,.30)),v(228,y))
+        text(self,228,y,entry[1],.90,accent)
+        text(self,640,y+33,(known or next_entry) and entry[2] or "ЗАПИСЬ ЗАКРЫТА",.92,WHITE)
+        text(self,640,y+5,(known or next_entry) and entry[3] or "Откроется после предыдущей записи",.65,accent)
+        if known or next_entry then text(self,640,y-27,known and entry[5] or entry[4],.73,WHITE) end
+    end
+    button(self,640,113,282,"На корабль",function() ship(self) end)
+    probe(self,"FIELD JOURNAL stage=%d",stage)
 end
 draw_lab=function(self)
     frame(self,"ЛАБОРАТОРИЯ СКАФАНДРА")
@@ -379,10 +414,6 @@ local function place(n,x,y,scale,dx,dy)
 end
 local PANEL=color(.032,.066,.094,.96)
 local EDGE=color(.17,.34,.43)
-local WHITE=color(.85,.93,.97)
-local MUTED=color(.55,.70,.78)
-local GREEN=color(.44,.80,.62)
-local AMBER=color(.97,.71,.35)
 local MAP_X,MAP_Y,MAP_DIAMETER=1155,661,76
 local MAP_RANGE=(MAP_DIAMETER-12)*.7071
 
@@ -1507,6 +1538,7 @@ settle=function(self)
     if extracted and ((w.ruin and w.ruin.retrieved) or (w.frozen_station and w.frozen_station.retrieved)) then
         candidate.archives=math.min(2147483646,candidate.archives+1)
     end
+    local new_record=field_journal.record_core(candidate,w)
     local function bank()
         if confirmed then return true end
         local ok,mirrored=storage.save(candidate,true)
@@ -1522,6 +1554,10 @@ settle=function(self)
             probe(self,"STATION RECORD BANKED archives=%d",candidate.archives)
         end
         if bonus>0 then probe(self,"CONTRACT BANKED %s bonus=%d",w.contract,bonus) end
+        if new_record then
+            gui.set_text(notice,"Ядро расшифровано: новая запись в журнале.")
+            probe(self,"FIELD JOURNAL CORE BANKED")
+        end
         probe(self,"TERMINAL BACKUP saved=%s",tostring(not not mirrored))
         return true
     end
