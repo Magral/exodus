@@ -526,3 +526,58 @@ do
     w.outcome="extracted"
     assert(e.reward(w)==w.value)
 end
+
+do
+    local contracts=require "world.contracts"
+    local g=require "world.genesis"
+    local check=require "world.checkpoint"
+    local profile=require "persistence.profile"
+    local p=profile.new(75556465)
+    p.expeditions=3
+    local catalog=g.catalog(p.seed)
+    local ice,forest=catalog[1].planets[2],catalog[1].planets[4]
+    assert(contracts.next(p,ice)==contracts.id and not contracts.available(p,ice,contracts.thermal))
+    p.eridan_signal_done=true
+    assert(contracts.next(p,ice)==contracts.thermal and not contracts.next(p,forest))
+    local seed=g.expedition_seed(p.seed,ice,p.expeditions)
+    local w=e.new(seed,ice,nil,false,true)
+    w.contract=contracts.thermal
+    local anomaly=require "world.ice_anomaly"
+    local sample=w.anomaly
+    w.time=anomaly.warning-1/60
+    w.player.x,w.player.y=sample.x,sample.y
+    e.step(w,1/30)
+    assert(w.anomaly_hit and not sample.taken)
+    w.time=anomaly.recovery+1/60
+    e.step(w,1/30)
+    assert(w.anomaly.taken)
+    local captured=assert(check.capture(w,p.expeditions))
+    local reopened=assert(check.restore(captured,p,catalog))
+    assert(reopened.contract==contracts.thermal and reopened.anomaly_hit and reopened.anomaly.taken)
+    reopened.outcome="extracted"
+    assert(contracts.payout(p,reopened)==0 and e.reward(reopened)>=28)
+    captured.anomaly_hit=false
+    assert(not check.restore(captured,p,catalog))
+    captured.anomaly_hit=nil
+    local clean=assert(check.restore(captured,p,catalog))
+    clean.outcome="extracted"
+    assert(contracts.payout(p,clean)==16)
+    clean.outcome="abandoned"
+    assert(contracts.payout(p,clean)==0)
+    clean.outcome="extracted"
+    p.eridan_thermal_done=true
+    assert(profile.copy(p).eridan_thermal_done and contracts.payout(p,clean)==0 and not contracts.next(p,ice))
+    assert(not check.restore(captured,p,catalog))
+    local storage=require "persistence.storage"
+    local old_sys,disk=sys,{}
+    sys={get_save_file=function(_,slot) return slot end,
+         save=function(slot,record) disk[slot]=profile.copy(record); return true end,
+         load=function(slot) return disk[slot] end}
+    p.credits=e.reward(clean)+16
+    local saved,mirror=storage.save(p,true)
+    assert(saved and mirror and storage.load().eridan_thermal_done)
+    disk.profile_a={schema=-1}
+    local banked=assert(storage.load())
+    assert(banked.eridan_thermal_done and banked.credits==p.credits and contracts.payout(banked,clean)==0)
+    sys=old_sys
+end
