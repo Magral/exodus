@@ -28,6 +28,7 @@ function M.capture(w,ordinal)
     if w.survey then data.survey=true end
     if w.cargo_rig then data.cargo_rig=true end
     if w.scout_rig then data.scout_rig=true end
+    if w.guard_rig then data.guard_rig=true end
     if w.anomaly then
         data.anomaly=true
         if w.anomaly_hit then data.anomaly_hit=true end
@@ -60,18 +61,21 @@ function M.restore(data,p,catalog)
     if data.scout_rig~=nil and data.scout_rig~=true then return end
     local scout_rig=profile.scout_rig(p)
     if (data.scout_rig==true) ~= scout_rig then return end
+    if data.guard_rig~=nil and data.guard_rig~=true then return end
+    local guard_rig=profile.guard_rig(p)
+    if (data.guard_rig==true) ~= guard_rig then return end
     local g=data.guardian
     if g~=nil and (not guardian.available(p,planet) or type(g)~="table"
         or not in_range(g[1],0,guardian.hp) or g[1]%1~=0
         or not in_range(g[2],0,guardian.cycle) or g[2]==guardian.cycle) then return end
-    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig)
+    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig)
     if g then w.guardian.hp,w.guardian.age=g[1],g[2] end
     w.anomaly_hit=data.anomaly_hit
     local pl=data.player
     if type(pl)~="table" or not in_range(pl[1],20,expedition.width-20)
         or not in_range(pl[2],20,expedition.height-20)
         or not in_range(pl[3],0,expedition.max_hp) or pl[3]==0
-        or not in_range(pl[4],0,expedition.max_shield) or not in_range(pl[5],0,1)
+        or not in_range(pl[4],0,w.shield_limit) or not in_range(pl[5],0,1)
         or not in_range(data.time,0,2147483646) or not in_range(data.threat,0,1)
         or not in_range(data.extraction,0,w.extract_time) or data.extraction==w.extract_time
         or not in_range(data.scan,0,w.scan_time)

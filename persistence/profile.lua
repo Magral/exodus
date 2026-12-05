@@ -27,13 +27,17 @@ end
 function M.scout_rig(p)
     return not M.cargo_rig(p) and p.eridan_signal_done == true and p.scout_rig == true
 end
+function M.guard_rig(p)
+    return not M.cargo_rig(p) and not M.scout_rig(p) and p.eridan_signal_done == true
+        and p.eridan_thermal_done == true and p.guardian_core_logged == true and p.guard_rig == true
+end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,
         eridan_thermal_done = p.eridan_signal_done == true and p.eridan_thermal_done == true,
-        cargo_rig = M.cargo_rig(p), scout_rig = M.scout_rig(p),
+        cargo_rig = M.cargo_rig(p), scout_rig = M.scout_rig(p), guard_rig = M.guard_rig(p),
         guardian_core_logged = p.eridan_thermal_done == true and p.eridan_signal_done == true
             and p.guardian_core_logged == true,
         survey_owned = p.survey_owned == true, survey_active = M.survey_enabled(p),
@@ -70,11 +74,12 @@ function M.select_survey(p, active)
 end
 function M.select_specialization(p, id)
     if p.active then return nil, "active" end
-    if id ~= "standard" and id ~= "cargo" and id ~= "scout" then return nil, "unknown" end
+    if id ~= "standard" and id ~= "cargo" and id ~= "scout" and id ~= "guard" then return nil, "unknown" end
     if id ~= "standard" and not (p.eridan_signal_done == true
-        and (id == "scout" or p.eridan_thermal_done == true)) then return nil, "contract" end
+        and (id == "scout" or p.eridan_thermal_done == true)
+        and (id ~= "guard" or p.guardian_core_logged == true)) then return nil, "contract" end
     local candidate = M.copy(p)
-    candidate.cargo_rig, candidate.scout_rig = id == "cargo", id == "scout"
+    candidate.cargo_rig, candidate.scout_rig, candidate.guard_rig = id == "cargo", id == "scout", id == "guard"
     return candidate
 end
 function M.migrate(p)

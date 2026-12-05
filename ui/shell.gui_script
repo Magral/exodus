@@ -261,9 +261,10 @@ end
 draw_specialization=function(self)
     frame(self,"СПЕЦИАЛИЗАЦИЯ")
     local cargo,scout=profile.cargo_rig(self.profile),profile.scout_rig(self.profile)
+    local guard=profile.guard_rig(self.profile)
     local signal=self.profile.eridan_signal_done==true
     local thermal=signal and self.profile.eridan_thermal_done==true
-    local title=cargo and "Экспедитор" or scout and "Следопыт" or "Штатный"
+    local title=cargo and "Экспедитор" or scout and "Следопыт" or guard and "Авангард" or "Штатный"
     text(self,640,567,"Текущий комплект: "..title,.92,GREEN)
     local notice=text(self,640,203,"Бесплатная смена между вылазками · сканер и оружие сохраняются",.73,MUTED)
     local function choose(id)
@@ -277,10 +278,10 @@ draw_specialization=function(self)
         draw_specialization(self)
     end
     local function card(x,name,speed,cargo_text,open,active,requirement,id)
-        rect(self,x,399,451,280,active and color(.099,.21,.23) or color(.075,.13,.17))
-        rect(self,x,537,451,2,active and GREEN or color(.28,.65,.65))
+        rect(self,x,399,338,280,active and color(.099,.21,.23) or color(.075,.13,.17))
+        rect(self,x,537,338,2,active and GREEN or color(.28,.65,.65))
         text(self,x,490,name,1.10,WHITE)
-        text(self,x,442,speed,.86,id=="scout" and GREEN or AMBER)
+        text(self,x,442,speed,.86,(id=="scout" or id=="guard") and GREEN or AMBER)
         text(self,x,405,cargo_text,.86,id=="cargo" and GREEN or AMBER)
         if active then
             text(self,x,319,"УСТАНОВЛЕН",.79,GREEN)
@@ -290,9 +291,10 @@ draw_specialization=function(self)
             text(self,x,319,requirement,.69,MUTED)
         end
     end
-    card(396,"СЛЕДОПЫТ","Скорость +15%","6 мест вместо 8",signal,scout,"После «Сверки сигнала»","scout")
-    card(884,"ЭКСПЕДИТОР","Скорость ниже на 12%","10 мест вместо 8",thermal,cargo,"После «Термоследа»","cargo")
-    if cargo or scout then
+    card(278,"СЛЕДОПЫТ","Скорость +15%","6 мест вместо 8",signal,scout,"После «Сверки сигнала»","scout")
+    card(640,"ЭКСПЕДИТОР","Скорость ниже на 12%","10 мест вместо 8",thermal,cargo,"После «Термоследа»","cargo")
+    card(1002,"АВАНГАРД","Щит: 75 вместо 50","5 мест вместо 8",thermal and self.profile.guardian_core_logged==true,guard,"После доставки ядра","guard")
+    if cargo or scout or guard then
         button(self,822,125,351,"Вернуть штатный комплект",function() choose("standard") end)
     end
     button(self,458,125,300,"В лабораторию",function() draw_lab(self) end)
@@ -365,12 +367,13 @@ map=function(self,selected)
         text(self,965,306,"ЦЕЛЬ ПОЛЕВОГО ЖУРНАЛА",.57,AMBER)
     end
     local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
-    local rig,scout=profile.cargo_rig(self.profile),profile.scout_rig(self.profile)
-    if planet.landable and (not planet.starter or rig or scout) then
+    local rig,scout,guard=profile.cargo_rig(self.profile),profile.scout_rig(self.profile),profile.guard_rig(self.profile)
+    if planet.landable and (not planet.starter or rig or scout or guard) then
         local speed,delay=expedition.flight_conditions(planet,rig,scout)
         if profile.survey_enabled(self.profile) then delay=delay*expedition.survey_extract_factor end
         status=string.format("Скорость: %d%%  ·  Груз: %d мест  ·  Стыковка: %.1f с",
-            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout),delay)
+            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout,guard),delay)
+        if guard then status=status.."  ·  Щит: 75" end
     end
     self.notice=text(self,875,272,status,.68,color(.64,.79,.80))
     if planet.landable then
@@ -873,7 +876,7 @@ local function refresh(self,dt)
         end
     end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
-    update_meter(hud.shield,w.player.shield,expedition.max_shield)
+    update_meter(hud.shield,w.player.shield,w.shield_limit)
     readout(hud.cargo,string.format("Груз %d/%d · %d кр.",w.cargo,w.capacity,w.value))
     if w.shot and w.shot.counter and self.last_shot~=w.shot then
         self.counter_confirmation=w.time+.78
@@ -1477,7 +1480,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate))
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
@@ -1511,6 +1514,9 @@ local function load_sector(self)
     if self.world.cargo_rig or self.world.scout_rig then
         probe(self,"SPECIALIZATION FLIGHT id=%s slots=%d speed=%.2f",
             self.world.scout_rig and "scout" or "cargo",self.world.capacity,self.world.speed)
+    end
+    if self.world.guard_rig then
+        probe(self,"SPECIALIZATION FLIGHT id=guard slots=%d shield=%d",self.world.capacity,self.world.shield_limit)
     end
     if self.world.survey then probe(self,"SURVEY FLIGHT scan=%.2f extraction=%.2f",self.world.scan_time,self.world.extract_time) end
     if self.world.contract then probe(self,"CONTRACT ACTIVE %s",self.world.contract) end
