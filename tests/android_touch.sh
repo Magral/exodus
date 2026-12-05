@@ -500,9 +500,9 @@ wait_log "LANDED seed=1636322549 planet=1:2 biome=frozen" 1 40
 wait_log "STATION ANCHOR x=438 y=255"
 station_move_x() {
     local target=$1 margin=$2 position distance from to duration stops
-    for _ in {1..6}; do
-        position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
-            sub(/.*STOP x=/, ""); x=$1
+    for _ in {1..10}; do
+        position=$(awk 'END { print int(x) } /EXODUS TOUCH (STOP x=|RESTORED cargo=[0-9]+ x=)/ {
+            sub(/.* x=/, ""); x=$1
         }' "$log")
         if ((position == 0)); then position=110; fi
         if ((position >= target-margin && position <= target+margin)); then return; fi
@@ -520,11 +520,11 @@ station_move_x() {
         swipe "$from" "$to" "$duration"
         wait_log "STOP x=" "$((stops+1))"
     done
-    position=$(awk 'END { print int(x) } /EXODUS TOUCH STOP x=/ {
-        sub(/.*STOP x=/, ""); x=$1
+    position=$(awk 'END { print int(x) } /EXODUS TOUCH (STOP x=|RESTORED cargo=[0-9]+ x=)/ {
+        sub(/.* x=/, ""); x=$1
     }' "$log")
     ((position >= target-margin && position <= target+margin)) ||
-        report_error "Station route did not reach x=$target (x=$position)"
+        report_error "Ice route did not reach x=$target (x=$position)"
 }
 station_move_y() {
     local target=$1 margin=$2 position distance from to duration stops ax ay bx by
@@ -683,4 +683,68 @@ wait_log "SURVEY FLIGHT scan=0.75 extraction=1.88"
 wait_log "MODULE ACTIVE id=focus"
 wait_log "SPECIALIZATION FLIGHT id=scout slots=6 speed=170.20"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract and scanner'
+# Leap only over the already-tested early story. This is a real two-slot
+# Defold save captured on Linux immediately after banking the forest core.
+# run-as writes only to the isolated, explicitly debuggable smoke app.
+fixture="$(dirname "${BASH_SOURCE[0]}")/fixtures/eridan-echo-stage3.profile"
+adb shell am force-stop "$package"
+save_a=$(adb shell run-as "$package" find . -type f -name profile_a | tr -d '\r')
+[[ "$save_a" =~ ^[.]/[a-zA-Z0-9_/.-]+/profile_a$ ]] ||
+    report_error "Missing smoke app save path for Echo fixture"
+for slot in a b; do
+    adb shell -T "run-as $package sh -c 'cat > ${save_a%a}$slot'" < "$fixture"
+done
+
+start_phase landscape-16x9-echo 540x960 960 540 "READY credits=163 expeditions=3 module=pulse"
+tap 1073 265
+wait_log "FIELD JOURNAL stage=3"
+tap 826 113
+wait_log "JOURNAL ROUTE planet=1:2 target=echo"
+wait_log "PLANET system=1 orbit=2 landable=true"
+tap 810 200
+wait_log "LANDED seed=1636322743 planet=1:2 biome=frozen" 1 40
+wait_log "ICE ECHO POSITION x=1028 y=260"
+wait_log "MODULE ACTIVE id=pulse"
+station_move_x 1049 13
+wait_log "ICE ECHO phase=1 cue=warn"
+wait_log "ICE ECHO phase=1 cue=open"
+wait_log "ICE ECHO phase=2 cue=warn" 1 30
+wait_log "ICE ECHO phase=2 cue=open"
+adb exec-out screencap -p > "$reports/$phase-battle.png"
+wait_log "ICE ECHO phase=2 cue=clear hp=0" 1 35
+if ! grep -Fq 'EXODUS TOUCH ICE ECHO CARGO' "$log"; then
+    station_move_x 1028 13
+fi
+wait_log "ICE ECHO CARGO value="
+tap 1108 80
+wait_log "PAUSE x="
+saved_x=$(sed -nE 's/.*EXODUS TOUCH PAUSE x=([0-9.]+).*/\1/p' "$log" | tail -1)
+cargo=$(sed -nE "s/.*EXODUS TOUCH CHECKPOINT cargo=([0-9]+) x=$saved_x$/\1/p" "$log" | tail -1)
+[[ "$cargo" =~ ^[1-8]$ ]] || report_error "Echo checkpoint did not carry cargo"
+adb exec-out screencap -p > "$reports/$phase-checkpoint.png"
+finish_probe
+
+start_phase landscape-16x9-echo-resume 540x960 960 540 "READY credits=163 expeditions=4 module=pulse"
+wait_log "RESTORED cargo=$cargo x=$saved_x" 1 40
+wait_log "ICE ECHO phase=2 cue=clear hp=0"
+tap 640 316
+wait_log "RESUME x=$saved_x"
+station_move_x 110 24
+wait_log "SETTLEMENT outcome=extracted reward=" 1 16
+wait_log "FIELD JOURNAL ECHO BANKED"
+wait_log "TERMINAL BACKUP saved=true"
+payout=$(sed -nE 's/.*SETTLEMENT outcome=extracted reward=([0-9]+).*/\1/p' "$log" | tail -1)
+((payout>=38)) || report_error "Echo payout excluded the resonator"
+echo_balance=$((163+payout))
+wait_log "SAVED credits=$echo_balance expeditions=4"
+tap 772 220
+wait_log "FIELD JOURNAL stage=4"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-decoded.png"
+finish_probe
+
+start_phase landscape-16x9-echo-banked 540x960 960 540 "READY credits=$echo_balance expeditions=4 module=pulse"
+tap 1073 265
+wait_log "FIELD JOURNAL stage=4"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner and Echo'
