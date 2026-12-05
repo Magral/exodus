@@ -33,10 +33,14 @@ function M.rasterize(kind)
         end
         return volume.generate(M.size,M.size,shape,o)
     elseif kind=="ship" then
-        shape={ell(54,48,30,17,-.16),ell(65,49,22,12,-.16),
-            ell(25,36,13,9,-.35),ell(22,61,15,9,-.18),
-            arm(24,47,52,55,10),arm(35,68,46,74,5),arm(65,60,74,67,4)}
-        o=material({.13,.19,.23},{.53,.61,.66},{.39,.78,.76},3,118)
+        -- Angular dorsal body between two independent nacelles. The ramp
+        -- and two landing feet are legible at both hangar and ground scale.
+        shape={arm(32,42,66,47,14),ell(59,42,24,16,-.20),ell(75,46,12,10,-.18),
+            arm(23,36,46,33,8),arm(20,66,47,62,9),ell(17,38,10,7),ell(15,67,10,8),
+            arm(37,48,29,60,9),arm(42,56,37,77,5),arm(66,55,70,69,5),
+            arm(32,77,46,77,4),arm(66,69,76,68,4)}
+        o=material({.10,.15,.23},{.58,.65,.71},{.46,.79,.92},2,118)
+        o.rim_strength=.38
     elseif kind=="ice_fauna" then
         shape={ell(47,54,24,16,-.18),ell(65,49,11,11,-.18),ell(25,60,8,9),
             arm(25,57,14,66,4),arm(31,63,29,76,4),arm(57,60,63,73,4),
@@ -77,14 +81,22 @@ function M.rasterize(kind)
             local r,g,b,a=pixels:byte(i,i+3)
             if a>0 then
                 if kind=="ship" then
-                    if ((x-65)/15)^2+((y-43+(x-65)*.17)/5.5)^2<1 then
-                        r,g,b=math.floor(r*.35),math.floor(g*.65),math.floor(b*.78)
+                    local canopy=((x-66)/13)^2+((y-39+(x-66)*.21)/5.5)^2
+                    local lower=y>56 and x>29 and x<78
+                    if lower then r,g,b=math.floor(r*.70),math.floor(g*.78),math.floor(b*.83) end
+                    if canopy<1 then
+                        local edge=math.max(0,1-math.abs(y-36+(x-66)*.21)*.58)
+                        r,g,b=23+math.floor(edge*42),42+math.floor(edge*80),63+math.floor(edge*103)
                     end
-                    if x>=12 and x<21 and (math.abs(y-36)<2 or math.abs(y-61)<2) then r,g,b=82,197,196 end
-                    if x>29 and x<72 and math.abs(y-55+(x-48)*.17)<1.05 then
-                        r,g,b=math.floor(r*.72),math.floor(g*.79),math.floor(b*.81)
+                    if x>=12 and x<20 and (math.abs(y-36)<2 or math.abs(y-65)<2) then r,g,b=94,198,236 end
+                    if x>29 and x<71 and math.abs(y-53+(x-48)*.14)<.85 then
+                        r,g,b=math.floor(r*.57),math.floor(g*.68),math.floor(b*.79)
                     end
-                    if (x-78)^2+(y-51)^2<3.3 then r,g,b=199,207,167 end
+                    if x>=47 and x<59 and y>=57 and y<=61 then r,g,b=172,111,58 end
+                    if x>=37 and x<=44 and y>=73 and y<=77 then
+                        r,g,b=y%2==0 and 192 or 116,y%2==0 and 149 or 85,51
+                    end
+                    if (x-79)^2+(y-47)^2<4 then r,g,b=204,219,207 end
                 elseif kind=="suit" then
                     local backpack=x<42 and y>32 and y<61
                     local elbow=(x-65)^2+(y-55)^2<29 or (x-32)^2+(y-55)^2<20
