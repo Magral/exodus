@@ -902,8 +902,8 @@ local function refresh(self,dt)
         gui.set_enabled(hud.echo_mark,not echo.taken)
         if show then
             echo_hint=cue=="clear" and "Заберите резонатор" or cue=="open" and "Эхо · ядро открыто"
-                or stage==1 and "Эхо · уйдите с центральной полосы" or "Эхо · держитесь по центру"
-            readout(em.label,echo_hint)
+                or stage==1 and "Эхо · уйдите вбок" or "Эхо · держитесь по центру"
+            readout(em.label,cue=="clear" and "Резонатор" or "Эхо станции")
             gui.set_color(em.label,warning and AMBER or GREEN)
         end
         if em.cue~=cue and cue~="idle" then probe(self,"ICE ECHO phase=%d cue=%s hp=%d",stage,cue,echo.hp) end
