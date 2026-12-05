@@ -30,6 +30,7 @@ function M.capture(w,ordinal)
     if w.cargo_rig then data.cargo_rig=true end
     if w.scout_rig then data.scout_rig=true end
     if w.guard_rig then data.guard_rig=true end
+    if w.field_clamp then data.field_clamp=true end
     if w.anomaly then
         data.anomaly=true
         if w.anomaly_hit then data.anomaly_hit=true end
@@ -65,11 +66,14 @@ function M.restore(data,p,catalog)
     if data.guard_rig~=nil and data.guard_rig~=true then return end
     local guard_rig=profile.guard_rig(p)
     if (data.guard_rig==true) ~= guard_rig then return end
+    if data.field_clamp~=nil and data.field_clamp~=true then return end
+    local field_clamp=profile.clamp_installed(p)
+    if (data.field_clamp==true) ~= field_clamp then return end
     local g=data.guardian
     if g~=nil and (not guardian.available(p,planet) or type(g)~="table"
         or not in_range(g[1],0,guardian.hp) or g[1]%1~=0
         or not in_range(g[2],0,guardian.cycle) or g[2]==guardian.cycle) then return end
-    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig)
+    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig,field_clamp)
     if g then w.guardian.hp,w.guardian.age=g[1],g[2] end
     w.anomaly_hit=data.anomaly_hit
     local pl=data.player

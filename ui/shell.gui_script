@@ -99,7 +99,7 @@ local function check_release(self)
         probe(self,"VERSION CHECK result=%s",result)
     end)
 end
-local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab,draw_specialization,draw_field_journal
+local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab,draw_specialization,draw_field_journal,draw_workshop
 local function hangar_decoration(self)
     local accent=color(.26,.64,.65)
     rect(self,640,618,1080,1.5,color(.18,.37,.42))
@@ -261,8 +261,43 @@ draw_lab=function(self)
         draw_lab(self)
     end)
     button(self,640,125,280,"На корабль",function() ship(self) end)
+    button(self,280,125,284,"Мастерская",function() draw_workshop(self) end)
     button(self,1000,125,284,"Специализация",function() draw_specialization(self) end)
     probe(self,"SURVEY LAB owned=%s active=%s credits=%d",tostring(owned),tostring(active),self.profile.credits)
+end
+draw_workshop=function(self)
+    frame(self,"МАСТЕРСКАЯ СКАФАНДРА")
+    local built,installed=self.profile.clamp_built==true,profile.clamp_installed(self.profile)
+    local parts=profile.parts(self.profile)
+    local archives=self.profile.archives or 0
+    local credits=self.profile.credits
+    rect(self,640,405,854,360,color(.075,.13,.17))
+    rect(self,640,584,854,2,color(.28,.65,.65))
+    text(self,640,529,"СТЫКОВОЧНЫЙ ЗАХВАТ",1.17,WHITE)
+    text(self,640,481,"Стыковка на 28% быстрее",.91,GREEN)
+    text(self,640,443,"Занимает одно место в рюкзаке",.91,AMBER)
+    text(self,640,392,"Чертёж разблокирует первый доставленный архив.",.73,MUTED)
+    text(self,640,356,"Деталь остаётся после переработки груза «Материалы».",.71,MUTED)
+    local balance=text(self,640,310,string.format("Архивы: %d  ·  Детали: %d  ·  Кредиты: %d",archives,parts,credits),.77,WHITE)
+    local label=built and (installed and "Снять захват" or "Установить захват") or "Собрать · 1 деталь и 18 кр."
+    button(self,640,205,410,label,function()
+        local candidate,reason=profile.select_clamp(self.profile,not installed)
+        if not candidate then
+            local messages={blueprint="Сначала доставьте архив.",parts="Нужна хотя бы одна деталь.",credits="Нужно 18 кредитов."}
+            gui.set_text(balance,messages[reason] or "Сначала завершите вылазку.")
+            probe(self,"WORKSHOP BLOCKED reason=%s",reason)
+            return
+        end
+        if not storage.save(candidate,true) then gui.set_text(balance,"Не удалось сохранить выбор."); return end
+        self.profile=candidate
+        probe(self,"WORKSHOP SELECT installed=%s built_now=%s parts=%d credits=%d",
+            tostring(profile.clamp_installed(candidate)),tostring(reason),candidate.parts,candidate.credits)
+        draw_workshop(self)
+    end)
+    if built then text(self,640,265,installed and "Захват установлен" or "Захват на складе",.75,installed and GREEN or MUTED) end
+    button(self,640,125,300,"В лабораторию",function() draw_lab(self) end)
+    probe(self,"WORKSHOP VIEW owned=%s installed=%s parts=%d credits=%d",
+        tostring(built),tostring(installed),parts,credits)
 end
 draw_specialization=function(self)
     frame(self,"СПЕЦИАЛИЗАЦИЯ")
@@ -374,11 +409,13 @@ map=function(self,selected)
     end
     local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
     local rig,scout,guard=profile.cargo_rig(self.profile),profile.scout_rig(self.profile),profile.guard_rig(self.profile)
-    if planet.landable and (not planet.starter or rig or scout or guard) then
+    local field_clamp=profile.clamp_installed(self.profile)
+    if planet.landable and (not planet.starter or rig or scout or guard or field_clamp) then
         local speed,delay=expedition.flight_conditions(planet,rig,scout)
         if profile.survey_enabled(self.profile) then delay=delay*expedition.survey_extract_factor end
+        if field_clamp then delay=delay*expedition.clamp_extract_factor end
         status=string.format("Скорость: %d%%  ·  Груз: %d мест  ·  Стыковка: %.1f с",
-            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout,guard),delay)
+            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout,guard,field_clamp),delay)
         if guard then status=status.."  ·  Щит: 75" end
     end
     self.notice=text(self,875,272,status,.68,color(.64,.79,.80))
@@ -1519,7 +1556,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate))
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
@@ -1557,6 +1594,7 @@ local function load_sector(self)
     if self.world.guard_rig then
         probe(self,"SPECIALIZATION FLIGHT id=guard slots=%d shield=%d",self.world.capacity,self.world.shield_limit)
     end
+    if self.world.field_clamp then probe(self,"WORKSHOP FLIGHT slots=%d extraction=%.2f",self.world.capacity,self.world.extract_time) end
     if self.world.survey then probe(self,"SURVEY FLIGHT scan=%.2f extraction=%.2f",self.world.scan_time,self.world.extract_time) end
     if self.world.contract then probe(self,"CONTRACT ACTIVE %s",self.world.contract) end
     if self.restored then
@@ -1600,6 +1638,7 @@ settle=function(self)
     if extracted and ((w.ruin and w.ruin.retrieved) or (w.frozen_station and w.frozen_station.retrieved)) then
         candidate.archives=math.min(2147483646,candidate.archives+1)
     end
+    local banked_parts=profile.bank_parts(candidate,w)
     local new_record=field_journal.record_core(candidate,w)
     local function bank()
         if confirmed then return true end
@@ -1616,6 +1655,10 @@ settle=function(self)
             probe(self,"STATION RECORD BANKED archives=%d",candidate.archives)
         end
         if bonus>0 then probe(self,"CONTRACT BANKED %s bonus=%d",w.contract,bonus) end
+        if banked_parts>0 then
+            text(self,640,278,"Детали в мастерской: +"..banked_parts,.74,GREEN)
+            probe(self,"WORKSHOP BANK parts=%d total=%d",banked_parts,candidate.parts)
+        end
         if new_record then
             gui.set_text(notice,"Ядро расшифровано: новая запись в журнале.")
             probe(self,"FIELD JOURNAL CORE BANKED")

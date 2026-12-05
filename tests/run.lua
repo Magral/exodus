@@ -163,6 +163,36 @@ do
     saved.enemies[1][9]=1
     assert(not checkpoint.restore(saved,pilot,catalog))
 end
+do
+    local g=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local pilot=profile.new(62)
+    local catalog=g.catalog(pilot.seed)
+    local forest=catalog[1].planets[4]
+    assert(not profile.select_clamp(pilot,true))
+    pilot.archives,pilot.credits,pilot.expeditions=1,30,1
+    assert(not profile.select_clamp(pilot,true))
+    local loot={outcome="dead",resources={{kind=2,taken=true},{kind=2,taken=true,story="beacon"},{kind=2,taken=false}}}
+    assert(profile.bank_parts(pilot,loot)==0 and not pilot.parts)
+    loot.outcome="extracted"
+    assert(profile.bank_parts(pilot,loot)==1 and pilot.parts==1)
+    local selected,built=profile.select_clamp(pilot,true)
+    assert(built and profile.clamp_installed(selected) and pilot.parts==1 and pilot.credits==30)
+    assert(selected.parts==0 and selected.credits==12)
+    local seed=g.expedition_seed(selected.seed,forest,selected.expeditions)
+    local w=e.new(seed,forest,nil,false,false,false,false,false,false,true)
+    assert(w.capacity==7 and math.abs(w.extract_time-1.08)<1e-8)
+    local data=assert(checkpoint.capture(w,selected.expeditions))
+    assert(checkpoint.restore(data,selected,catalog).capacity==7)
+    assert(not checkpoint.restore(data,pilot,catalog))
+    selected.active="running"
+    assert(not profile.select_clamp(selected,false))
+    selected.active=nil
+    local removed=assert(profile.select_clamp(selected,false))
+    assert(not profile.clamp_installed(removed))
+    local again,paid=profile.select_clamp(removed,true)
+    assert(profile.clamp_installed(again) and not paid and again.credits==12 and again.parts==0)
+end
 local steady
 impact,spread,jump,steady=module_encounter("focus")
 assert(impact==17 and spread==0 and not jump and steady)

@@ -34,8 +34,9 @@ M.scout_rig_speed=1.15
 M.scout_rig_slots=-2
 M.guard_rig_shield=75
 M.guard_rig_slots=-3
-function M.cargo_capacity(cargo_rig,scout_rig,guard_rig)
-    return M.capacity+(cargo_rig and M.cargo_rig_slots or scout_rig and M.scout_rig_slots or guard_rig and M.guard_rig_slots or 0)
+M.clamp_extract_factor=.72
+function M.cargo_capacity(cargo_rig,scout_rig,guard_rig,field_clamp)
+    return M.capacity+(cargo_rig and M.cargo_rig_slots or scout_rig and M.scout_rig_slots or guard_rig and M.guard_rig_slots or 0)-(field_clamp and 1 or 0)
 end
 function M.flight_conditions(planet,cargo_rig,scout_rig)
     local speed=148*(cargo_rig and M.cargo_rig_speed or scout_rig and M.scout_rig_speed or 1)
@@ -47,7 +48,7 @@ end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig)
+function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp)
     local rng = random.new(seed)
     cargo_rig=cargo_rig==true
     scout_rig=not cargo_rig and scout_rig==true
@@ -56,8 +57,11 @@ function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enab
     local speed,extract_time=M.flight_conditions(planet,cargo_rig,scout_rig)
     survey=survey==true
     if survey then extract_time=extract_time*M.survey_extract_factor end
+    field_clamp=field_clamp==true
+    if field_clamp then extract_time=extract_time*M.clamp_extract_factor end
     local w = { seed = seed, planet = planet, module=loadout.id(module), speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
-        cargo_rig=cargo_rig, scout_rig=scout_rig, guard_rig=guard_rig, shield_limit=shield_limit, capacity=M.cargo_capacity(cargo_rig,scout_rig,guard_rig),
+        cargo_rig=cargo_rig, scout_rig=scout_rig, guard_rig=guard_rig, shield_limit=shield_limit, capacity=M.cargo_capacity(cargo_rig,scout_rig,guard_rig,field_clamp),
+        field_clamp=field_clamp,
         survey=survey, scan_time=survey and M.survey_scan_seconds or M.beacon_scan_seconds,
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=shield_limit, cooldown=0 },

@@ -1,5 +1,5 @@
 local loadout = require "world.loadout"
-local M = { schema = 2, survey_price = 12 }
+local M = { schema = 2, survey_price = 12, clamp_price = 18, clamp_material = 1, parts_cap = 99 }
 local LIMIT = 2147483646
 local function uint(v)
     return type(v) == "number" and v >= 0 and v <= LIMIT and v % 1 == 0
@@ -35,8 +35,25 @@ end
 function M.guard_rig(p)
     return not M.cargo_rig(p) and not M.scout_rig(p) and core_access(p) and p.guard_rig == true
 end
+function M.parts(p)
+    return uint(p.parts) and math.min(p.parts,M.parts_cap) or 0
+end
+function M.clamp_installed(p)
+    return p.clamp_built==true and p.clamp_installed==true
+end
+function M.bank_parts(p,w)
+    if w.outcome~="extracted" then return 0 end
+    local before=M.parts(p)
+    local after=before
+    for _,r in ipairs(w.resources) do
+        if r.kind==2 and r.taken and not r.story then after=math.min(M.parts_cap,after+1) end
+    end
+    p.parts=after
+    return after-before
+end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
+        parts = M.parts(p), clamp_built = p.clamp_built == true, clamp_installed = M.clamp_installed(p),
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,
@@ -78,6 +95,22 @@ function M.select_survey(p, active)
     candidate.survey_active = active
     return candidate, bought
 end
+-- Building consumes the component and credits in the same profile revision.
+function M.select_clamp(p,install)
+    if type(install)~="boolean" or p.active then return nil,"active" end
+    local candidate=M.copy(p)
+    local built=install and not candidate.clamp_built
+    if built then
+        if candidate.archives<1 then return nil,"blueprint" end
+        if candidate.parts<M.clamp_material then return nil,"parts" end
+        if candidate.credits<M.clamp_price then return nil,"credits" end
+        candidate.parts=candidate.parts-M.clamp_material
+        candidate.credits=candidate.credits-M.clamp_price
+        candidate.clamp_built=true
+    end
+    candidate.clamp_installed=install
+    return candidate,built
+end
 function M.select_specialization(p, id)
     if p.active then return nil, "active" end
     if id ~= "standard" and id ~= "cargo" and id ~= "scout" and id ~= "guard" then return nil, "unknown" end
@@ -93,7 +126,8 @@ function M.migrate(p)
     if type(p) == "table" and p.schema == 1 and uint(p.seed)
         and uint(p.credits) and uint(p.revision) then
         return { schema = 2, seed = p.seed, credits = p.credits,
-            revision = p.revision, expeditions = 0 }
+            parts = M.parts(p), clamp_built = p.clamp_built == true, clamp_installed = M.clamp_installed(p),
+        revision = p.revision, expeditions = 0 }
     end
 end
 function M.select(a, b)
