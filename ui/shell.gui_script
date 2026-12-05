@@ -205,7 +205,19 @@ draw_field_journal=function(self)
         text(self,640,y+5,(known or next_entry) and entry[3] or "Откроется после предыдущей записи",.65,accent)
         if known or next_entry then text(self,640,y-27,known and entry[5] or entry[4],.73,WHITE) end
     end
-    button(self,640,113,282,"На корабль",function() ship(self) end)
+    local system_index,planet_index,contract=field_journal.route(self.profile,self.catalog)
+    if system_index then
+        local planet=self.catalog[system_index].planets[planet_index]
+        button(self,437,113,270,"На корабль",function() ship(self) end)
+        button(self,826,113,410,contract and "Открыть брифинг" or "Открыть орбиту",function()
+            if not state.transition(self.state,"STAR_MAP") then return end
+            self.system_index,self.planet_index=system_index,planet_index
+            probe(self,"JOURNAL ROUTE planet=%s target=%s",planet.id,contract or "guardian")
+            if contract then draw_contract(self,contract) else map(self) end
+        end)
+    else
+        button(self,640,113,282,"На корабль",function() ship(self) end)
+    end
     probe(self,"FIELD JOURNAL stage=%d",stage)
 end
 draw_lab=function(self)
@@ -310,8 +322,10 @@ map=function(self,selected)
             map(self,true)
         end)
     end
+    local mission_system,mission_planet=field_journal.route(self.profile,self.catalog)
     for index,item in ipairs(system.planets) do
-        scan_row(self,426,516-(index-1)*51,184,item.name,index==self.planet_index,function()
+        local marked=self.system_index==mission_system and index==mission_planet
+        scan_row(self,426,516-(index-1)*51,184,(marked and "» " or "")..item.name,index==self.planet_index,function()
             self.planet_index=index
             map(self,true)
         end)
@@ -347,6 +361,9 @@ map=function(self,selected)
     text(self,965,403,string.format("Температура: %+d °C",planet.temperature),.78)
     text(self,965,371,string.format("Давление: %.2f атм",planet.pressure),.78)
     text(self,965,331,"Сид планеты: "..planet.seed,.70,color(.55,.72,.76))
+    if self.system_index==mission_system and self.planet_index==mission_planet then
+        text(self,965,306,"ЦЕЛЬ ПОЛЕВОГО ЖУРНАЛА",.57,AMBER)
+    end
     local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
     local rig,scout=profile.cargo_rig(self.profile),profile.scout_rig(self.profile)
     if planet.landable and (not planet.starter or rig or scout) then

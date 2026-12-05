@@ -624,7 +624,14 @@ tap 1073 265
 wait_log "FIELD JOURNAL stage=1"
 sleep .35
 adb exec-out screencap -p > "$reports/$phase-journal.png"
-tap 640 113
+tap 826 113
+wait_log "JOURNAL ROUTE planet=1:2 target=eridan_thermal"
+wait_log "CONTRACT BRIEF eridan_thermal"
+tap 470 160
+wait_log "PLANET system=1 orbit=2 landable=true"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-journal-route.png"
+tap 470 200
 tap 207 265
 wait_log "SURVEY LAB owned=false active=false credits=$balance"
 adb exec-out screencap -p > "$reports/$phase-offer.png"
