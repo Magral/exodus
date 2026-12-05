@@ -297,8 +297,8 @@ function M.rasterize(w, checkpoint)
             stamp(pixels,samples["rosette"..(pigment%3+1)],96,96,x+facing*size*.48,
                 y+size*.13,floor(size*.68),.85,facing<0,1,.43)
             banks=banks+1
+            if banks==2 then checkpoint() end
         end
-        checkpoint()
     end
     -- Large near-ground colonies frame the clearing on their own seed stream.
     local fungi=rng:fork("eridan.fungal-groves.v1")
