@@ -32,6 +32,7 @@ local WHITE=color(.85,.93,.97)
 local MUTED=color(.55,.70,.78)
 local GREEN=color(.44,.80,.62)
 local AMBER=color(.97,.71,.35)
+local SHADOW=color(.004,.011,.012)
 local function rect(self,x,y,w,h,c)
     local n=gui.new_box_node(v(x,y),v(w,h))
     gui.set_color(n,c); self.nodes[#self.nodes+1]=n; return n
@@ -1049,6 +1050,12 @@ local function refresh(self,dt)
         if progress>0 then gui.set_fill_angle(pad.fill,progress*3.6) end
     end
     local docking=w.extraction>0
+    if pad.lamps and (pad.lamp_docking~=docking or (docking and pad.lamp_time~=w.time)) then
+        pad.lamp_time,pad.lamp_docking=w.time,docking
+        local strength=docking and (.30+.05*math.sin(w.time*5)) or .18
+        local lamp_color=color(.68,.87,.94,strength)
+        for _,lamp in ipairs(pad.lamps) do gui.set_color(lamp,lamp_color) end
+    end
     local return_mode=docking and "docking" or has_cargo and "return" or "idle"
     if hud.return_mode~=return_mode then
         hud.return_mode=return_mode
@@ -1126,7 +1133,7 @@ local function refresh(self,dt)
     self.last_shot=w.shot
 end
 local function artwork(self,texture,x,y,w,h,tint)
-    local node=rect(self,x,y,w,h,tint or color(1,1,1))
+    local node=rect(self,x,y,w,h,tint or (texture=="ground_shadow" and SHADOW or color(1,1,1)))
     gui.set_texture(node,texture)
     return node
 end
@@ -1202,6 +1209,19 @@ draw_world=function(self)
         gui.set_perimeter_vertices(node,48)
         return node
     end
+    -- Reuse the Visual-Core soft mask for two ground pools; no new
+    -- texture slot or illumination of HUD, cargo markers, or opponents.
+    local lamps
+    if not self.world.ice_shelves then
+        lamps={}
+        for i,offset in ipairs({-37,25}) do
+            local lamp=artwork(self,"ground_shadow",0,0,85,54,color(.68,.87,.94,.18))
+            place(lamp,sx,sy,ss,offset,12)
+            gui.set_rotation(lamp,vmath.vector3(0,0,i==1 and 18 or -18))
+            gui.set_blend_mode(lamp,gui.BLEND_ADD)
+            lamps[i]=lamp
+        end
+    end
     local rim=pad_ring(color(.29,.64,.64,.27),2)
     local fill=pad_ring(color(.55,.95,.79,.93),5)
     gui.set_rotation(fill,vmath.vector3(0,0,90))
@@ -1213,7 +1233,7 @@ draw_world=function(self)
     text(self,sx-8*ss,sy+91*ss,"Корабль",.65)
     local prompt=text(self,sx,yb-12,"Ждите в круге",.47,color(.62,.86,.81))
     gui.set_enabled(prompt,false)
-    self.extraction_pad={rim=rim,fill=fill,prompt=prompt}
+    self.extraction_pad={rim=rim,fill=fill,prompt=prompt,lamps=lamps}
     local anchor,_,is_station=ruin_site(self)
     if anchor then
         local x,y,scale=ground(anchor)
