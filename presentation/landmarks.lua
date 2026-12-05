@@ -126,16 +126,58 @@ function M.arch(paint,ellipse,x,y,rng)
         poly(paint,{ia,ib,v,u},32,42,44,.61)
         if i%2==0 then ellipse((oa[1]+ob[1])*.5,(oa[2]+ob[2])*.5,5,3,69,106,65,.58) end
     end
-    -- Cyan is confined to broken inlays on the inside and their spill on the stone.
-    ellipse(x,y-15,23,11,45,144,133,.49)
-    for i=1,13 do
-        local a=.22+i*.90/14
-        local p=point(a,25,0,0)
-        local q=point(a,29,0,0)
-        if i%4~=0 then
-            ellipse(p[1],p[2],4,3,67,161,146,.49)
-            paint(floor(p[1]),floor(p[2]),114,216,199,.83)
-            if i%3==0 then paint(floor(q[1]),floor(q[2]),119,213,181,.63) end
+    -- Weathering follows masonry joints. The approach remains clear and the
+    -- cold inlays reflect off the inner jambs, not the surrounding clearing.
+    for i=0,10 do
+        local a=(i+.5)*math.pi/11
+        local p=point(a,31,0,0)
+        local wear=(salt+i*17)%11
+        if wear<8 then
+            local q=point(a+.06,35,0,0)
+            local u=point(a-.047,29,0,0)
+            poly(paint,{p,q,{q[1]-1,q[2]+3},u},44,57,38,.68,salt+i)
+            ellipse(p[1]-1,p[2]+1,3+wear*.32,1.8,94,105,57,.48)
+        end
+    end
+    for side=-1,1,2 do
+        local xx=x+side*22
+        local spill=side==1 and .57 or .72
+        ellipse(xx,y-25,10,14,55,120,99,.33)
+        poly(paint,{{xx-1,y-36},{xx+1,y-35},{xx+1,y-17},{xx-1,y-17}},
+            43,58,50,.87,salt+side)
+        for k=0,2 do
+            local cy=y-31+k*5
+            -- Broken, angular carvings: recessed strokes, not pickup icons.
+            local shape={{xx,cy-2},{xx+side*2,cy},{xx,cy+2},{xx-side,cy}}
+            ellipse(xx,cy,4,3,69,150,129,.32)
+            poly(paint,shape,89,181+k*8,155+k*7,spill)
+            if (salt+k+side)%3==0 then paint(xx,cy,153,219,182,.76) end
+        end
+    end
+    for i=0,12 do
+        local a=.31+i*2.52/12
+        if (salt+i)%5~=0 then
+            local p=point(a,24.5,0,0)
+            local q=point(a+.037,25.5,0,0)
+            local u=point(a-.037,25.5,0,0)
+            ellipse(p[1],p[2],4,2.4,50,151,131,.40)
+            poly(paint,{p,q,u},108,206,176,.68)
+        end
+    end
+    -- Creepers hang from two damaged courses. Seed offsets preserve variation
+    -- without consuming another draw from the existing stones/rubble stream.
+    for i=0,6 do
+        local a=i<3 and (2.43+i*.11) or (.38+(i-3)*.10)
+        local p=point(a,36+(salt+i)%3,0,0)
+        local length=6+(salt+i*19)%12
+        for t=0,length do
+            local xx=p[1]+sin(t*.30+i)*2.1
+            local yy=p[2]+t
+            paint(floor(xx),floor(yy),51,66,34,.76-t/64)
+            if t%4==0 then
+                local turn=t%8==0 and 1 or -1
+                ellipse(xx+turn*1.6,yy,2.4,1.3,96,112,54,.56-t/85)
+            end
         end
     end
     for i=1,14 do
