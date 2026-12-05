@@ -93,7 +93,7 @@ local function check_release(self)
         probe(self,"VERSION CHECK result=%s",result)
     end)
 end
-local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab
+local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab,draw_specialization
 local function hangar_decoration(self)
     local accent=color(.26,.64,.65)
     rect(self,640,618,1080,1.5,color(.18,.37,.42))
@@ -207,7 +207,36 @@ draw_lab=function(self)
         draw_lab(self)
     end)
     button(self,640,125,280,"На корабль",function() ship(self) end)
+    button(self,1000,125,284,"Специализация",function() draw_specialization(self) end)
     probe(self,"SURVEY LAB owned=%s active=%s credits=%d",tostring(owned),tostring(active),self.profile.credits)
+end
+draw_specialization=function(self)
+    frame(self,"СПЕЦИАЛИЗАЦИЯ")
+    local active=profile.cargo_rig(self.profile)
+    local unlocked=self.profile.eridan_signal_done==true and self.profile.eridan_thermal_done==true
+    rect(self,640,399,780,360,color(.075,.13,.17))
+    rect(self,640,578,780,2,color(.28,.65,.65))
+    text(self,640,528,"ЭКСПЕДИТОР",1.24,WHITE)
+    text(self,640,480,"10 мест для груза вместо 8",.93,GREEN)
+    text(self,640,439,"Скорость скафандра на 12% ниже",.93,AMBER)
+    text(self,640,392,"Сканер и боевой модуль не меняются.",.74,MUTED)
+    text(self,640,346,unlocked and (active and "Установлен комплект экспедитора" or "Установлен штатный комплект")
+        or "Откроется после завершения «Термоследа».",.76,WHITE)
+    local notice=text(self,640,307,"Менять комплект можно бесплатно между вылазками.",.65,MUTED)
+    if unlocked then
+        button(self,640,260,402,active and "Вернуть штатный комплект" or "Установить комплект",function()
+            local candidate=profile.select_cargo_rig(self.profile,not active)
+            if not candidate or not storage.save(candidate,true) then
+                gui.set_text(notice,"Не удалось сохранить выбор комплекта.")
+                return
+            end
+            self.profile=candidate
+            probe(self,"SPECIALIZATION SELECT cargo_rig=%s credits=%d",tostring(profile.cargo_rig(candidate)),candidate.credits)
+            draw_specialization(self)
+        end)
+    end
+    button(self,640,145,300,"В лабораторию",function() draw_lab(self) end)
+    probe(self,"SPECIALIZATION VIEW unlocked=%s cargo_rig=%s",tostring(unlocked),tostring(active))
 end
 local function scan_row(self,x,y,w,label,selected,fn)
     local fill=selected and color(.13,.31,.38) or color(.065,.13,.18)
@@ -271,9 +300,12 @@ map=function(self,selected)
     text(self,965,371,string.format("Давление: %.2f атм",planet.pressure),.78)
     text(self,965,331,"Сид планеты: "..planet.seed,.70,color(.55,.72,.76))
     local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
-    if planet.landable and not planet.starter then
-        local speed,delay=expedition.flight_conditions(planet)
-        status=string.format("Скорость скафандра: %d%%  ·  Стыковка: %.1f с",math.floor(speed/148*100+.5),delay)
+    local rig=profile.cargo_rig(self.profile)
+    if planet.landable and (not planet.starter or rig) then
+        local speed,delay=expedition.flight_conditions(planet,rig)
+        if profile.survey_enabled(self.profile) then delay=delay*expedition.survey_extract_factor end
+        status=string.format("Скорость: %d%%  ·  Груз: %d мест  ·  Стыковка: %.1f с",
+            math.floor(speed/148*100+.5),expedition.capacity+(rig and expedition.cargo_rig_slots or 0),delay)
     end
     self.notice=text(self,875,272,status,.68,color(.64,.79,.80))
     if planet.landable then
@@ -735,7 +767,7 @@ local function refresh(self,dt)
     end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
     update_meter(hud.shield,w.player.shield,expedition.max_shield)
-    readout(hud.cargo,string.format("Груз %d/%d · %d кр.",w.cargo,expedition.capacity,w.value))
+    readout(hud.cargo,string.format("Груз %d/%d · %d кр.",w.cargo,w.capacity,w.value))
     if w.shot and w.shot.counter and self.last_shot~=w.shot then
         self.counter_confirmation=w.time+.78
         probe(self,"FAUNA COUNTER")
@@ -776,7 +808,7 @@ local function refresh(self,dt)
     if w.extraction>0 then
         readout(hud.extraction,string.format("Оставайтесь в круге · %d%%",progress))
     elseif w.beacon and w.beacon.near and not w.beacon.taken then
-        local status=w.cargo>=expedition.capacity and "Груз заполнен" or "Остановитесь у маяка"
+        local status=w.cargo>=w.capacity and "Груз заполнен" or "Остановитесь у маяка"
         if (w.beacon.scan or 0)>0 then
             status=string.format("Сканирование  %d%%",math.floor(w.beacon.scan/w.scan_time*100))
         end
@@ -784,7 +816,7 @@ local function refresh(self,dt)
     elseif anomaly_near and anomaly_phase then
         local hint=anomaly_phase=="warn" and "Разлом: выйдите из круга" or
             (anomaly_phase=="burst" and "Выброс · не входите" or "Охлаждение · подойдите за образцом")
-        readout(hud.extraction,w.cargo>=expedition.capacity and "Груз заполнен" or hint)
+        readout(hud.extraction,w.cargo>=w.capacity and "Груз заполнен" or hint)
     elseif w.cargo>0 then
         readout(hud.extraction,w.beacon and w.beacon.taken and "Данные · к кораблю" or "К кораблю")
     else
@@ -1143,7 +1175,7 @@ draw_ruin=function(self,message)
         text(self,383,267,"Доставка: "..ruins.value.." кр.",.91,AMBER)
         if not r.retrieved then
             button(self,890,415,358,"Забрать архив",function()
-                local ok=ruins.take(r,w,expedition.capacity)
+                local ok=ruins.take(r,w,w.capacity)
                 local saved=ok and record()
                 if ok then probe(self,"RUIN ARCHIVE cargo=%d value=%d",w.cargo,w.value) end
                 draw_ruin(self,not ok and "Рюкзак заполнен."
@@ -1245,7 +1277,7 @@ draw_frozen_station=function(self,message)
         text(self,383,252,"Доставка: "..frozen_station.value.." кр.",.83,AMBER)
         if not s.retrieved then
             button(self,890,413,358,"Забрать запись",function()
-                local ok=frozen_station.take(s,w,expedition.capacity)
+                local ok=frozen_station.take(s,w,w.capacity)
                 local saved=ok and save_station()
                 if ok then probe(self,"STATION RECORD cargo=%d value=%d",w.cargo,w.value) end
                 draw_frozen_station(self,not ok and "Рюкзак заполнен."
@@ -1299,7 +1331,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true)
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
@@ -1330,6 +1362,7 @@ local function load_sector(self)
     draw_world(self)
     probe(self,"LANDED seed=%d planet=%s biome=%s",self.world.seed,self.world.planet.id,self.world.planet.biome)
     probe(self,"MODULE ACTIVE id=%s",self.world.module)
+    if self.world.cargo_rig then probe(self,"SPECIALIZATION FLIGHT slots=%d speed=%.2f",self.world.capacity,self.world.speed) end
     if self.world.survey then probe(self,"SURVEY FLIGHT scan=%.2f extraction=%.2f",self.world.scan_time,self.world.extract_time) end
     if self.world.contract then probe(self,"CONTRACT ACTIVE %s",self.world.contract) end
     if self.restored then
