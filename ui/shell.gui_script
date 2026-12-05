@@ -273,15 +273,33 @@ end
 draw_workshop=function(self)
     frame(self,"МАСТЕРСКАЯ СКАФАНДРА")
     local built,installed=self.profile.clamp_built==true,profile.clamp_installed(self.profile)
+    local membrane_ready=profile.membrane_ready(self.profile)
+    local membrane=profile.membrane_installed(self.profile)
     local parts=profile.parts(self.profile)
     local archives=self.profile.archives or 0
     local credits=self.profile.credits
-    rect(self,640,405,854,360,color(.075,.13,.17))
-    rect(self,640,584,854,2,color(.28,.65,.65))
-    text(self,640,529,"СТЫКОВОЧНЫЙ ЗАХВАТ",1.17,WHITE)
-    text(self,640,481,"Стыковка на 28% быстрее",.91,GREEN)
-    text(self,640,443,"Занимает одно место в рюкзаке",.91,AMBER)
-    text(self,640,392,"Чертёж разблокирует первый доставленный архив.",.73,MUTED)
+    if membrane_ready then
+        rect(self,640,548,854,75,color(.10,.19,.23))
+        text(self,438,560,"МЕМБРАННЫЙ ВКЛАДЫШ",.88,WHITE)
+        text(self,438,535,"Эридан II: −50% урона аномалии",.69,GREEN)
+        button(self,842,548,325,membrane and "Снять вкладыш" or "Установить вкладыш",function()
+            local candidate=profile.select_membrane(self.profile,not membrane)
+            if not candidate or not storage.save(candidate,true) then
+                self.notice=text(self,640,165,"Не удалось сохранить выбор.",.71,AMBER)
+                return
+            end
+            self.profile=candidate
+            probe(self,"MEMBRANE SELECT active=%s credits=%d",tostring(profile.membrane_installed(candidate)),candidate.credits)
+            draw_workshop(self)
+        end)
+        text(self,640,496,"1 место на льду · общий слот с захватом · попадание прерывает чистую пробу",.62,AMBER)
+    end
+    rect(self,640,membrane_ready and 351 or 405,854,membrane_ready and 257 or 360,color(.075,.13,.17))
+    rect(self,640,membrane_ready and 479 or 584,854,2,color(.28,.65,.65))
+    text(self,640,membrane_ready and 445 or 529,"СТЫКОВОЧНЫЙ ЗАХВАТ",1.17,WHITE)
+    text(self,640,membrane_ready and 408 or 481,"Стыковка на 28% быстрее",.91,GREEN)
+    if not membrane_ready then text(self,640,443,"Занимает одно место в рюкзаке",.91,AMBER) end
+    text(self,640,membrane_ready and 379 or 392,"Чертёж разблокирует первый доставленный архив.",.73,MUTED)
     text(self,640,356,"Деталь остаётся после переработки груза «Материалы».",.71,MUTED)
     local balance=text(self,640,310,string.format("Архивы: %d  ·  Детали: %d  ·  Кредиты: %d",archives,parts,credits),.77,WHITE)
     local label=built and (installed and "Снять захват" or "Установить захват") or "Собрать · 1 деталь и 18 кр."
@@ -301,6 +319,7 @@ draw_workshop=function(self)
     end)
     if built then text(self,640,265,installed and "Захват установлен" or "Захват на складе",.75,installed and GREEN or MUTED) end
     button(self,640,125,300,"В лабораторию",function() draw_lab(self) end)
+    if membrane_ready then probe(self,"MEMBRANE VIEW active=%s credits=%d",tostring(membrane),credits) end
     probe(self,"WORKSHOP VIEW owned=%s installed=%s parts=%d credits=%d",
         tostring(built),tostring(installed),parts,credits)
 end
@@ -415,13 +434,15 @@ map=function(self,selected)
     local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
     local rig,scout,guard=profile.cargo_rig(self.profile),profile.scout_rig(self.profile),profile.guard_rig(self.profile)
     local field_clamp=profile.clamp_installed(self.profile)
+    local membrane=profile.membrane_installed(self.profile) and expedition.membrane_allowed(planet)
     if planet.landable and (not planet.starter or rig or scout or guard or field_clamp) then
         local speed,delay=expedition.flight_conditions(planet,rig,scout)
         if profile.survey_enabled(self.profile) then delay=delay*expedition.survey_extract_factor end
         if field_clamp then delay=delay*expedition.clamp_extract_factor end
         status=string.format("Скорость: %d%%  ·  Груз: %d мест  ·  Стыковка: %.1f с",
-            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout,guard,field_clamp),delay)
+            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout,guard,field_clamp or membrane),delay)
         if guard then status=status.."  ·  Щит: 75" end
+        if membrane then status=status.."  ·  Вкладыш" end
     end
     self.notice=text(self,875,272,status,.68,color(.64,.79,.80))
     if planet.landable then
@@ -1674,7 +1695,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet),field_journal.stage(candidate)==4)
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet),field_journal.stage(candidate)==4,profile.membrane_installed(candidate))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
@@ -1712,6 +1733,7 @@ local function load_sector(self)
     if self.world.guard_rig then
         probe(self,"SPECIALIZATION FLIGHT id=guard slots=%d shield=%d",self.world.capacity,self.world.shield_limit)
     end
+    if self.world.membrane then probe(self,"MEMBRANE FLIGHT slots=%d damage=%d",self.world.capacity,expedition.membrane_anomaly_damage) end
     if self.world.field_clamp then probe(self,"WORKSHOP FLIGHT slots=%d extraction=%.2f",self.world.capacity,self.world.extract_time) end
     if self.world.survey then probe(self,"SURVEY FLIGHT scan=%.2f extraction=%.2f",self.world.scan_time,self.world.extract_time) end
     if self.world.contract then probe(self,"CONTRACT ACTIVE %s",self.world.contract) end
@@ -1759,6 +1781,7 @@ settle=function(self)
     local banked_parts=profile.bank_parts(candidate,w)
     local new_record=field_journal.record_core(candidate,w)
     local echo_record=field_journal.record_echo(candidate,w)
+    local membrane_record=profile.bank_membrane(candidate,w)
     local function bank()
         if confirmed then return true end
         local ok,mirrored=storage.save(candidate,true)
@@ -1785,6 +1808,10 @@ settle=function(self)
         if echo_record then
             gui.set_text(notice,"Резонатор доставлен: сигнал расшифрован.")
             probe(self,"FIELD JOURNAL ECHO BANKED")
+        end
+        if membrane_record then
+            gui.set_text(notice,"Мембрана доставлена: вкладыш доступен в мастерской.")
+            probe(self,"MEMBRANE BANKED")
         end
         probe(self,"TERMINAL BACKUP saved=%s",tostring(not not mirrored))
         return true

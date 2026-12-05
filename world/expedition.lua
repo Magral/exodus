@@ -36,6 +36,11 @@ M.scout_rig_slots=-2
 M.guard_rig_shield=75
 M.guard_rig_slots=-3
 M.clamp_extract_factor=.72
+M.anomaly_damage=24
+M.membrane_anomaly_damage=12
+function M.membrane_allowed(planet)
+    return planet and planet.id==ice_anomaly.planet and planet.biome=="frozen"
+end
 function M.cargo_capacity(cargo_rig,scout_rig,guard_rig,field_clamp)
     return M.capacity+(cargo_rig and M.cargo_rig_slots or scout_rig and M.scout_rig_slots or guard_rig and M.guard_rig_slots or 0)-(field_clamp and 1 or 0)
 end
@@ -49,7 +54,7 @@ end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp,echo_enabled,pressure_enabled)
+function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp,echo_enabled,pressure_enabled,membrane)
     local rng = random.new(seed)
     cargo_rig=cargo_rig==true
     scout_rig=not cargo_rig and scout_rig==true
@@ -59,10 +64,11 @@ function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enab
     survey=survey==true
     if survey then extract_time=extract_time*M.survey_extract_factor end
     field_clamp=field_clamp==true
+    membrane=not field_clamp and membrane==true and M.membrane_allowed(planet) or false
     if field_clamp then extract_time=extract_time*M.clamp_extract_factor end
     local w = { seed = seed, planet = planet, module=loadout.id(module), speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
-        cargo_rig=cargo_rig, scout_rig=scout_rig, guard_rig=guard_rig, shield_limit=shield_limit, capacity=M.cargo_capacity(cargo_rig,scout_rig,guard_rig,field_clamp),
-        field_clamp=field_clamp,
+        cargo_rig=cargo_rig, scout_rig=scout_rig, guard_rig=guard_rig, shield_limit=shield_limit, capacity=M.cargo_capacity(cargo_rig,scout_rig,guard_rig,field_clamp or membrane),
+        field_clamp=field_clamp, membrane=membrane,
         survey=survey, scan_time=survey and M.survey_scan_seconds or M.beacon_scan_seconds,
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=shield_limit, cooldown=0 },
@@ -229,7 +235,7 @@ function M.step(w, dt)
         local d=dist2(p,anomaly)
         if d<=ice_anomaly.radius^2 and ice_anomaly.crossed_pulse(previous_time,w.time) then
             w.anomaly_hit=true
-            hurt(p,24)
+            hurt(p,w.membrane and M.membrane_anomaly_damage or M.anomaly_damage)
         elseif d<=ice_anomaly.pickup^2 and w.cargo<w.capacity and ice_anomaly.phase(w.time)=="recover" then
             collect(w,anomaly)
         end
