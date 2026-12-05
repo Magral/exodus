@@ -27,6 +27,7 @@ function M.capture(w,ordinal)
     if w.frozen_station then data.frozen_station=frozen_station.capture(w.frozen_station) end
     if w.survey then data.survey=true end
     if w.cargo_rig then data.cargo_rig=true end
+    if w.scout_rig then data.scout_rig=true end
     if w.anomaly then
         data.anomaly=true
         if w.anomaly_hit then data.anomaly_hit=true end
@@ -56,11 +57,14 @@ function M.restore(data,p,catalog)
     if data.cargo_rig~=nil and data.cargo_rig~=true then return end
     local cargo_rig=profile.cargo_rig(p)
     if (data.cargo_rig==true) ~= cargo_rig then return end
+    if data.scout_rig~=nil and data.scout_rig~=true then return end
+    local scout_rig=profile.scout_rig(p)
+    if (data.scout_rig==true) ~= scout_rig then return end
     local g=data.guardian
     if g~=nil and (not guardian.available(p,planet) or type(g)~="table"
         or not in_range(g[1],0,guardian.hp) or g[1]%1~=0
         or not in_range(g[2],0,guardian.cycle) or g[2]==guardian.cycle) then return end
-    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil)
+    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig)
     if g then w.guardian.hp,w.guardian.age=g[1],g[2] end
     w.anomaly_hit=data.anomaly_hit
     local pl=data.player

@@ -640,6 +640,15 @@ finish_probe
 start_phase landscape-16x9-lab-reopen 540x960 960 540 "READY credits=$reduced expeditions=2 module=resonator"
 tap 207 265
 wait_log "SURVEY LAB owned=true active=true credits=$reduced"
+tap 1000 125
+wait_log "SPECIALIZATION VIEW id=Штатный scout=true cargo=false"
+tap 396 319
+wait_log "SPECIALIZATION SELECT id=scout credits=$reduced"
+wait_log "SPECIALIZATION VIEW id=Следопыт scout=true cargo=false"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-scout.png"
+tap 458 125
+wait_log "SURVEY LAB owned=true active=true credits=$reduced" 2
 tap 640 125
 tap 805 308
 wait_log "MODULE SELECT id=focus"
@@ -651,5 +660,6 @@ start_phase landscape-16x9-focus-reopen 540x960 960 540 "READY credits=$reduced 
 land
 wait_log "SURVEY FLIGHT scan=0.75 extraction=1.88"
 wait_log "MODULE ACTIVE id=focus"
+wait_log "SPECIALIZATION FLIGHT id=scout slots=6 speed=170.20"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract and scanner'
