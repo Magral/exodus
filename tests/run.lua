@@ -831,7 +831,20 @@ do
     assert(not journal.record_core(candidate,{outcome="death",guardian=w.guardian}))
     assert(journal.record_core(candidate,w) and journal.stage(candidate)==3)
     assert(journal.stage(profile.copy(candidate))==3 and not journal.record_core(candidate,w))
-    assert(journal.stage(p)==2 and not journal.route(candidate,catalog),"banking must not mutate previous snapshot")
+    assert(journal.stage(p)==2,"banking must not mutate previous snapshot")
+    sys_index,planet_index,contract=journal.route(candidate,catalog)
+    assert(sys_index==1 and planet_index==2 and not contract)
+    local signal={planet=catalog[1].planets[2],outcome="dead",echo={hp=0,taken=true}}
+    assert(not journal.record_echo(candidate,signal) and journal.stage(candidate)==3)
+    signal.outcome="extracted"
+    signal.echo.hp=12
+    assert(not journal.record_echo(candidate,signal))
+    signal.echo.hp=0
+    local archived=profile.copy(candidate)
+    assert(journal.record_echo(archived,signal) and journal.stage(archived)==4)
+    assert(journal.stage(profile.copy(archived))==4 and not journal.record_echo(archived,signal))
+    assert(journal.stage(candidate)==3 and not journal.route(archived,catalog))
+    assert(journal.stage(profile.copy({echo_logged=true}))==0)
 end
 print("EXODUS: forest guardian phases, checkpoint and extraction OK")
 

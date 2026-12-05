@@ -23,7 +23,7 @@ local function write(slot,p)
         and check.eridan_signal_done==p.eridan_signal_done and check.eridan_thermal_done==p.eridan_thermal_done
         and check.survey_owned==p.survey_owned and check.survey_active==p.survey_active
         and check.cargo_rig==p.cargo_rig and check.scout_rig==p.scout_rig
-        and check.guard_rig==p.guard_rig and check.guardian_core_logged==p.guardian_core_logged
+        and check.guard_rig==p.guard_rig and check.guardian_core_logged==p.guardian_core_logged and check.echo_logged==p.echo_logged
 end
 function M.save(p, mirror)
     if not profile.valid(p) or p.revision >= 2147483646 then return false end

@@ -61,6 +61,7 @@ function M.copy(p)
         cargo_rig = M.cargo_rig(p), scout_rig = M.scout_rig(p), guard_rig = M.guard_rig(p),
         guardian_core_logged = p.eridan_thermal_done == true and p.eridan_signal_done == true
             and p.guardian_core_logged == true,
+        echo_logged = core_access(p) and p.echo_logged == true,
         survey_owned = p.survey_owned == true, survey_active = M.survey_enabled(p),
         active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
 end
