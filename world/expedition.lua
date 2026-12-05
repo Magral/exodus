@@ -304,6 +304,27 @@ function M.step(w, dt)
                 w.shot.jump={x=second.x,y=second.y}
             end
         end
+        if kit.ring_damage then
+            local first,second,da,db
+            for _,e in ipairs(w.enemies) do
+                local d=dist2(p,e)
+                if e~=nearest and e.hp>0 and e.family~="drifter" and d<kit.range^2
+                    and (not w.ice_shelves or navigation.clear_segment(w.ice_shelves,p.x,p.y,e.x,e.y)) then
+                    if not first or d<da then
+                        second,db,first,da=first,da,e,d
+                    elseif not second or d<db then
+                        second,db=e,d
+                    end
+                end
+            end
+            w.shot.ring={}
+            local function hit(e)
+                if not e then return end
+                e.hp=math.max(0,e.hp-kit.ring_damage)
+                w.shot.ring[#w.shot.ring+1]={x=e.x,y=e.y}
+            end
+            hit(first); hit(second)
+        end
         p.cooldown=kit.cooldown
     end
     if p.hp <= 0 then w.outcome="dead"; w.extraction=0; return end

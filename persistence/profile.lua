@@ -16,6 +16,7 @@ function M.equipped(p)
     local id = loadout.id(p.module)
     if id == "resonator" and p.resonator_owned ~= true then return "pulse" end
     if id == "focus" and p.eridan_signal_done ~= true then return "pulse" end
+    if id == "ring" and not (p.eridan_signal_done == true and p.eridan_thermal_done == true) then return "pulse" end
     return id
 end
 function M.survey_enabled(p)
@@ -49,6 +50,7 @@ function M.equip(p, id)
     local price = loadout.price(id)
     if not price then return nil, "unknown" end
     if id == "focus" and p.eridan_signal_done ~= true then return nil, "contract" end
+    if id == "ring" and not (p.eridan_signal_done == true and p.eridan_thermal_done == true) then return nil, "thermal" end
     local candidate = M.copy(p)
     local bought = price > 0 and not candidate.resonator_owned
     if bought then

@@ -103,6 +103,34 @@ impact,spread=module_encounter("resonator")
 assert(impact==8 and spread==0)
 impact,spread=module_encounter("resonator",nil,true)
 assert(impact==23 and spread==0)
+do
+    local pilot=profile.new(22)
+    assert(not profile.equip(pilot,"ring"))
+    pilot.eridan_signal_done=true
+    assert(not profile.equip(pilot,"ring"))
+    pilot.eridan_thermal_done=true
+    local owner=assert(profile.equip(pilot,"ring"))
+    assert(profile.equipped(owner)=="ring" and owner.credits==0)
+    local refactor=profile.copy(owner)
+    refactor.eridan_signal_done=false
+    assert(profile.equipped(refactor)=="pulse")
+    local w=e.new(21,nil,"ring")
+    local p=w.player
+    p.x,p.y=390,255
+    local function foe(x,y,family)
+        return {x=x,y=y,hp=30,speed=0,cooldown=1,active=true,family=family,home={x=x,y=y}}
+    end
+    local nearest,second,third,fourth,covered,passive=foe(435,255),foe(442,285),foe(337,255),foe(456,260),
+        foe(390,191),foe(415,265,"drifter")
+    w.enemies={fourth,third,covered,passive,second,nearest}
+    w.ice_shelves={{x=390,y=221,r=8}}
+    e.step(w,1/30)
+    assert(nearest.hp==20 and second.hp==22 and third.hp==22)
+    assert(fourth.hp==30 and covered.hp==30 and passive.hp==30)
+    assert(#w.shot.ring==2 and p.cooldown==.66)
+    e.step(w,1/30)
+    assert(nearest.hp==20 and second.hp==22 and third.hp==22)
+end
 local steady
 impact,spread,jump,steady=module_encounter("focus")
 assert(impact==17 and spread==0 and not jump and steady)

@@ -142,25 +142,28 @@ ship=function(self)
     text(self,640,416,"БОЕВОЙ МОДУЛЬ",.72,color(.59,.77,.81))
     local current=profile.equipped(self.profile)
     local module_notice=text(self,640,267,loadout.get(current).detail,.68,color(.66,.80,.83))
-    for index,id in ipairs({"pulse","arc","resonator","focus"}) do
+    for index,id in ipairs({"pulse","arc","resonator","focus","ring"}) do
         -- Local loop value captured independently in Lua 5.1.
         local choice=id
         local upgrade=index>2
         local x,y=475+((index-1)%2)*330,upgrade and 308 or 369
+        if upgrade then x=choice=="resonator" and 430 or choice=="focus" and 850 or 640 end
         local selected=choice==current
         local owned=not upgrade or self.profile.resonator_owned==true
         local label=loadout.get(choice).name
-        if choice=="resonator" and not owned then label="Купить: "..label.." · "..loadout.price(choice).." кр." end
+        if choice=="resonator" and not owned then label=label.." · "..loadout.price(choice).." кр." end
         if choice=="focus" and not self.profile.eridan_signal_done then label=label.." · закрыт" end
-        local node=rect(self,x,y,285,upgrade and 46 or 56,
+        if choice=="ring" and not self.profile.eridan_thermal_done then label=label.." · закрыт" end
+        local node=rect(self,x,y,upgrade and 195 or 285,upgrade and 46 or 56,
             selected and color(.17,.43,.45) or color(.10,.24,.31))
-        text(self,x,y,label,upgrade and .72 or .91)
-        if selected then rect(self,x,y-(upgrade and 18 or 23),180,2,color(.57,.84,.79)) end
+        text(self,x,y,label,upgrade and .60 or .91)
+        if selected then rect(self,x,y-(upgrade and 18 or 23),upgrade and 114 or 180,2,color(.57,.84,.79)) end
         self.buttons[#self.buttons+1]={node=node,fn=function()
             if choice==current then return end
             local candidate,bought=profile.equip(self.profile,choice)
             if not candidate then
                 gui.set_text(module_notice,bought=="contract" and "Фокус: завершите «Сверку сигнала»."
+                    or bought=="thermal" and "Кольцо: завершите «Термослед»."
                     or "Не хватает кредитов. Резонатор усиливает контратаку.")
                 probe(self,"MODULE UNAVAILABLE id=%s",choice)
                 return
@@ -953,6 +956,19 @@ local function refresh(self,dt)
             if self.last_shot~=w.shot then probe(self,"MODULE ARC jumped") end
         end
     end
+    for i,node in ipairs(self.shot_ring) do
+        local hit=w.shot and w.shot.ring and w.shot.ring[i]
+        gui.set_enabled(node,hit~=nil)
+        if hit then
+            local x,y,scale=ground(hit)
+            local fade=math.max(0,(w.shot.until_time-w.time)/expedition.impact_seconds)
+            place(node,x,y,scale*(1.35-fade*.48),0,8)
+            gui.set_color(node,color(.47,.80,1,fade*.9))
+        end
+    end
+    if w.shot and w.shot.ring and self.last_shot~=w.shot then
+        probe(self,"MODULE RING secondary=%d",#w.shot.ring)
+    end
     self.last_shot=w.shot
 end
 local function artwork(self,texture,x,y,w,h,tint)
@@ -1153,6 +1169,13 @@ draw_world=function(self)
     self.shot_jump=disc(self,15,color(.64,.73,1,0))
     gui.set_inner_radius(self.shot_jump,4)
     gui.set_perimeter_vertices(self.shot_jump,10)
+    self.shot_ring={}
+    for i=1,2 do
+        local node=disc(self,17,color(.47,.80,1,0))
+        gui.set_inner_radius(node,5)
+        gui.set_perimeter_vertices(node,10)
+        self.shot_ring[i]=node
+    end
     for i=world_first,#self.nodes do
         gui.set_parent(self.nodes[i],self.view_root,false)
         gui.set_inherit_alpha(self.nodes[i],false)
