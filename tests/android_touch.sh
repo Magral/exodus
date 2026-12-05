@@ -620,6 +620,11 @@ fi
 finish_probe
 # The previous contract delivered the required archive and left a real balance.
 start_phase landscape-16x9-lab 540x960 960 540 "READY credits=$balance expeditions=2 module=resonator"
+tap 1073 265
+wait_log "FIELD JOURNAL stage=1"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-journal.png"
+tap 640 113
 tap 207 265
 wait_log "SURVEY LAB owned=false active=false credits=$balance"
 adb exec-out screencap -p > "$reports/$phase-offer.png"

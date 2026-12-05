@@ -709,5 +709,14 @@ do
     w.player.x,w.player.y=w.ship.x,w.ship.y
     for _=1,100 do e.step(w,1/60) end
     assert(w.outcome=="extracted" and e.reward(w)==32)
+    local journal=require "world.field_journal"
+    assert(journal.stage(unqualified)==0)
+    local candidate=profile.copy(p)
+    assert(journal.stage(candidate)==2 and journal.stage({eridan_signal_done=true})==1)
+    assert(not journal.record_core(candidate,resume),"core logged before delivery")
+    assert(not journal.record_core(candidate,{outcome="death",guardian=w.guardian}))
+    assert(journal.record_core(candidate,w) and journal.stage(candidate)==3)
+    assert(journal.stage(profile.copy(candidate))==3 and not journal.record_core(candidate,w))
+    assert(journal.stage(p)==2,"banking must not mutate previous snapshot")
 end
 print("EXODUS: forest guardian phases, checkpoint and extraction OK")
