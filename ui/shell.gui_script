@@ -7,6 +7,7 @@ local loadout = require "world.loadout"
 local ruins = require "world.ruins"
 local frozen_station = require "world.frozen_station"
 local ice_anomaly = require "world.ice_anomaly"
+local guardian = require "world.forest_guardian"
 local contracts = require "world.contracts"
 local checkpoint = require "world.checkpoint"
 local genesis = require "world.genesis"
@@ -325,6 +326,9 @@ map=function(self,selected)
         text(self,1090,200,"Контракты выполнены",.68,color(.49,.77,.68))
         text(self,1090,165,"Разлом доступен на радаре",.57,color(.72,.71,1))
         probe(self,"CONTRACT COMPLETE %s",contracts.thermal)
+    elseif guardian.available(self.profile,planet) then
+        text(self,1090,200,"СТРАЖ АРХИВА",.69,color(.72,.71,1))
+        text(self,1090,165,"Ядро · 32 кр. после доставки",.56,color(.61,.74,.80))
     end
     button(self,470,200,270,"На корабль",function() assert(state.transition(self.state,"SHIP")); ship(self) end)
     probe(self,"PLANET system=%d orbit=%d landable=%s",self.system_index,self.planet_index,tostring(planet.landable))
@@ -440,7 +444,7 @@ local function cargo_manifest(self,x,center_y,title)
     local w=self.world
     local rows=expedition.inventory(w)
     if #rows==0 then return end
-    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома"}
+    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража"}
     local h=94+24*#rows
     local top=center_y+h/2
     panel(self,x,center_y,274,h)
@@ -559,6 +563,12 @@ local function create_hud(self)
         gui.set_inner_radius(anomaly_mark,2)
         map_position(anomaly_mark,self.world.anomaly)
     end
+    local guardian_mark
+    if self.world.guardian then
+        guardian_mark=rect(self,0,0,7,7,color(.84,.72,1))
+        gui.set_rotation(guardian_mark,vmath.vector3(0,0,45))
+        map_position(guardian_mark,self.world.guardian)
+    end
     local station=rect(self,0,0,7,7,GREEN)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
@@ -569,7 +579,7 @@ local function create_hud(self)
         map_position(ruins_mark,anchor)
     end
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
-        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark}
+        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark,guardian_mark=guardian_mark}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
     rect(self,1108,98,156,1,color(.25,.45,.47,.70))
@@ -651,7 +661,8 @@ local function refresh(self,dt)
     place(self.player_shadow,px,py,ps,3,-11)
     for i,r in ipairs(w.resources) do
         local nodes=self.resources[i]
-        gui.set_enabled(nodes[1],not r.taken); gui.set_enabled(nodes[2],not r.taken)
+        local visible=not r.taken and (r~=w.guardian or r.hp==0)
+        gui.set_enabled(nodes[1],visible); gui.set_enabled(nodes[2],visible)
     end
     local in_danger, exposed_nearby=false,false
     for i,e in ipairs(w.enemies) do
@@ -716,6 +727,42 @@ local function refresh(self,dt)
             self.checkpoint_time=nil
             save_checkpoint(self)
         end
+    end
+    local g,gn=w.guardian,self.guardian_nodes
+    local guardian_hint
+    if g and gn then
+        local cue=guardian.cue(g)
+        local stage=guardian.phase(g)
+        local dx,dy=g.x-w.player.x,g.y-w.player.y
+        local near=dx*dx+dy*dy<=guardian.activate^2
+        local live=g.hp>0
+        local warning=cue=="warn" or cue=="pulse"
+        for _,n in ipairs(gn.body) do gui.set_enabled(n,live) end
+        gui.set_enabled(gn.shield,live and cue~="open")
+        gui.set_enabled(gn.disc,warning and stage==1)
+        gui.set_enabled(gn.ring,warning and stage==2)
+        gui.set_enabled(gn.label,near and not g.taken)
+        gui.set_enabled(hud.guardian_mark,not g.taken)
+        if near and not g.taken then
+            local tint=cue=="pulse" and color(1,.34,.29,.72) or color(.98,.65,.25,.51)
+            if warning then gui.set_color(stage==1 and gn.disc or gn.ring,tint) end
+            local status=(cue=="clear" and "Ядро в обломках")
+                or (cue=="open" and ("Страж · ядро открыто · "..math.ceil(g.hp)))
+                or (stage==1 and "Страж · покиньте круг" or "Страж · уйдите с кольца")
+            readout(gn.label,status)
+            gui.set_color(gn.label,warning and AMBER or GREEN)
+            guardian_hint=status
+        end
+        if gn.cue~=cue and cue~="idle" then
+            probe(self,"GUARDIAN phase=%d cue=%s hp=%d",stage,cue,g.hp)
+        end
+        gn.cue=cue
+        if gn.taken~=g.taken or gn.stage~=stage or (gn.alive and not live) then
+            if g.taken and not gn.taken then probe(self,"GUARDIAN CORE cargo=%d value=%d",w.cargo,w.value) end
+            self.checkpoint_time=nil
+            save_checkpoint(self)
+        end
+        gn.taken,gn.stage,gn.alive=g.taken,stage,live
     end
     if hud.ruin_button then
         local near=not not ruin_near(self)
@@ -817,6 +864,8 @@ local function refresh(self,dt)
         local hint=anomaly_phase=="warn" and "Разлом: выйдите из круга" or
             (anomaly_phase=="burst" and "Выброс · не входите" or "Охлаждение · подойдите за образцом")
         readout(hud.extraction,w.cargo>=w.capacity and "Груз заполнен" or hint)
+    elseif guardian_hint then
+        readout(hud.extraction,guardian_hint)
     elseif w.cargo>0 then
         readout(hud.extraction,w.beacon and w.beacon.taken and "Данные · к кораблю" or "К кораблю")
     else
@@ -935,7 +984,7 @@ draw_world=function(self)
         place(text(self,0,0,is_station and "Станция" or "Арка",.56,highlight),x,y,scale*.64,0,43)
         probe(self,is_station and "STATION ANCHOR x=%.0f y=%.0f" or "RUIN ANCHOR x=%.0f y=%.0f",anchor.x,anchor.y)
     end
-    self.anomaly_nodes=nil
+    self.anomaly_nodes,self.guardian_nodes=nil,nil
     for i,r in ipairs(self.world.resources) do
         if r.story=="beacon" then
             local x,y,scale=ground(r)
@@ -960,6 +1009,42 @@ draw_world=function(self)
             place(label,x,y,scale*.66,0,43)
             self.anomaly_nodes={ring=ring,label=label,taken=r.taken==true}
             probe(self,"ANOMALY POSITION x=%d y=%d",r.x,r.y)
+        end
+        if r==self.world.guardian then
+            local function zone(radius,hole)
+                local node=disc(self,radius*2,color(.98,.65,.25,.51))
+                if hole then gui.set_inner_radius(node,hole) end
+                local wx=ground({x=r.x+radius,y=r.y})
+                local _,ny=ground({x=r.x,y=r.y+radius})
+                local _,sy=ground({x=r.x,y=r.y-radius})
+                gui.set_position(node,v(x,(ny+sy)*.5))
+                gui.set_scale(node,vmath.vector3(math.abs(wx-x)/radius,math.abs(sy-ny)/(2*radius),1))
+                gui.set_enabled(node,false)
+                return node
+            end
+            local safe_disc=zone(guardian.inner)
+            local ring=zone(guardian.outer,guardian.inner)
+            local shield=disc(self,78,color(.64,.62,1,.62))
+            gui.set_inner_radius(shield,34)
+            place(shield,x,y,scale,0,19)
+            local body={}
+            local function plate(width,height,dx,dy,tint,angle)
+                local n=rect(self,0,0,width,height,tint)
+                place(n,x,y,scale,dx,dy)
+                if angle then gui.set_rotation(n,vmath.vector3(0,0,angle)) end
+                body[#body+1]=n
+            end
+            plate(43,11,0,3,color(.11,.14,.18))
+            plate(31,35,0,22,color(.20,.25,.30))
+            plate(13,40,-18,24,color(.35,.39,.45),-19)
+            plate(13,40,18,24,color(.35,.39,.45),19)
+            plate(9,9,0,31,color(.72,.68,1),45)
+            plate(17,4,0,14,color(.47,.67,.72))
+            local label=text(self,0,0,"Страж архива",.65,WHITE)
+            place(label,x,y,scale*.73,0,70)
+            self.guardian_nodes={disc=safe_disc,ring=ring,body=body,shield=shield,label=label,
+                stage=guardian.phase(r),taken=r.taken,alive=r.hp>0}
+            probe(self,"GUARDIAN POSITION x=%d y=%d",r.x,r.y)
         end
         local halo=disc(self,22,vmath.vector4(c.x,c.y,c.z,.40))
         place(halo,x,y,scale)
@@ -1013,6 +1098,7 @@ draw_world=function(self)
     create_hud(self)
     local hint=self.world.ice_shelves and "Радар: ромбы — жилы · пятна — провалы · жёлтый — маяк" or "Удерживайте и ведите палец"
     if is_station then hint="Радар: ромбы — жилы · жёлтый — маяк · голубой — станция" end
+    if self.world.guardian then hint="Радар: сиреневый ромб — страж архива" end
     if self.world.anomaly then hint="Радар: ромбы — жилы · жёлтый — маяк · сиреневый круг — разлом" end
     local hint_node=text(self,555,80,hint,.57,MUTED)
     if anchor then
@@ -1331,7 +1417,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate))
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
