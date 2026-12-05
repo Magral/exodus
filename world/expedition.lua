@@ -6,6 +6,7 @@ local ruins = require "world.ruins"
 local frozen_station = require "world.frozen_station"
 local ice_anomaly = require "world.ice_anomaly"
 local guardian = require "world.forest_guardian"
+local ice_echo = require "world.ice_echo"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5, extract_radius = 44 }
 local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
@@ -48,7 +49,7 @@ end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp)
+function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp,echo_enabled)
     local rng = random.new(seed)
     cargo_rig=cargo_rig==true
     scout_rig=not cargo_rig and scout_rig==true
@@ -120,6 +121,10 @@ function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enab
             w.anomaly=ice_anomaly.new(seed,M.ship_y)
             w.resources[#w.resources+1]=w.anomaly
         end
+    end
+    if echo_enabled and planet and planet.id=="1:2" and planet.biome=="frozen" then
+        w.echo=ice_echo.new(seed,M.ship_y)
+        w.resources[#w.resources+1]=w.echo
     end
     if guardian_enabled==true and planet and planet.starter==true then
         w.guardian=guardian.new(seed,M.ship_y)
@@ -252,6 +257,16 @@ function M.step(w, dt)
             collect(w,warden)
         end
     end
+    local echo=w.echo
+    if echo then
+        local d,struck=ice_echo.update(echo,p,dt)
+        if struck then hurt(p,ice_echo.phase(echo)==1 and 18 or 23) end
+        if d<best and ice_echo.cue(echo)=="open"
+            and navigation.clear_segment(w.ice_shelves,p.x,p.y,echo.x,echo.y) then nearest,best=echo,d end
+        if echo.hp==0 and not echo.taken and w.cargo<w.capacity and d<=ice_echo.pickup^2 then
+            collect(w,echo)
+        end
+    end
     for _,e in ipairs(w.enemies) do
         if e.hp > 0 then
             if e.chill then
@@ -296,6 +311,7 @@ function M.step(w, dt)
         local focused=kit.steady_bonus and not w.axis_x and p.x==previous_x and p.y==previous_y
         local damage=kit.damage+(focused and kit.steady_bonus or 0)+(counter and (kit.counter_bonus or 6) or 0)
         if nearest==warden then guardian.damage(warden,damage)
+        elseif nearest==echo then ice_echo.damage(echo,damage)
         else
             nearest.hp=math.max(0,nearest.hp-damage)
             if nearest.hp==0 then nearest.chill=nil
@@ -351,7 +367,7 @@ function M.inventory(w)
     local rows, by_kind = {}, {}
     for _,r in ipairs(w.resources) do
         if r.taken then
-            local kind=r.story=="guardian_core" and 8 or r.story=="ice_anomaly" and 7 or (r.story and 4 or r.kind)
+            local kind=r.story=="ice_echo" and 9 or r.story=="guardian_core" and 8 or r.story=="ice_anomaly" and 7 or (r.story and 4 or r.kind)
             local row=by_kind[kind]
             if not row then row={kind=kind,count=0,value=0}; by_kind[kind]=row; rows[#rows+1]=row end
             row.count,row.value=row.count+1,row.value+r.value

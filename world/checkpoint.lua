@@ -9,6 +9,7 @@ local frozen_station=require "world.frozen_station"
 local contracts=require "world.contracts"
 local ice_anomaly=require "world.ice_anomaly"
 local guardian=require "world.forest_guardian"
+local ice_echo=require "world.ice_echo"
 local M={ max_bytes=8192 }
 local function in_range(x,a,b)
     return type(x)=="number" and x>=a and x<=b
@@ -36,6 +37,7 @@ function M.capture(w,ordinal)
         if w.anomaly_hit then data.anomaly_hit=true end
     end
     if w.guardian then data.guardian={w.guardian.hp,w.guardian.age} end
+    if w.echo then data.echo={w.echo.hp,w.echo.age} end
     data.contract=w.contract
     return data
 end
@@ -73,8 +75,13 @@ function M.restore(data,p,catalog)
     if g~=nil and (not guardian.available(p,planet) or type(g)~="table"
         or not in_range(g[1],0,guardian.hp) or g[1]%1~=0
         or not in_range(g[2],0,guardian.cycle) or g[2]==guardian.cycle) then return end
-    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig,field_clamp)
+    local echo=data.echo
+    if echo~=nil and (not ice_echo.available(p,planet) or type(echo)~="table"
+        or not in_range(echo[1],0,ice_echo.hp) or echo[1]%1~=0
+        or not in_range(echo[2],0,ice_echo.cycle) or echo[2]==ice_echo.cycle) then return end
+    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig,field_clamp,echo~=nil)
     if g then w.guardian.hp,w.guardian.age=g[1],g[2] end
+    if echo then w.echo.hp,w.echo.age=echo[1],echo[2] end
     w.anomaly_hit=data.anomaly_hit
     local pl=data.player
     if type(pl)~="table" or not in_range(pl[1],20,expedition.width-20)
@@ -91,7 +98,7 @@ function M.restore(data,p,catalog)
     for i,r in ipairs(w.resources) do
         if type(data.taken[i])~="boolean" then return end
         if data.taken[i] then
-            if r==w.guardian and r.hp>0 then return end
+            if (r==w.guardian or r==w.echo) and r.hp>0 then return end
             r.taken=true
             w.cargo,w.value=w.cargo+1,w.value+r.value
         end
