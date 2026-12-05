@@ -302,13 +302,22 @@ function M.basin(paint,ellipse,x,y,rng,checkpoint)
             local q=u*u+v*v
             local rim=1+sin(xx*.11+v*5)*.11+sin(yy*.45+salt)*.13
             if q<rim then
-                local d=1-q/rim
-                local swirl=sin(xx*.13+yy*.31)*sin(yy*.18-xx*.061)
-                local glint=math.max(0,sin(yy*.99+swirl*1.7+xx*.035)-.38)*1.5
-                local shore=math.max(0,1-d*9)
-                local foam=math.max(0,1-math.abs(d-.12)*35)*math.max(0,sin(xx*.2+yy*.18))
-                paint(xx,yy,22+glint*12+shore*41+foam*55,53+d*43+glint*21+shore*22+foam*66,
-                    65+d*55+glint*27+shore*4+foam*64,.84+shore*.13)
+                local depth=1-q/rim
+                local swell=sin(xx*.12+yy*.31)*sin(yy*.18-xx*.061)
+                local shallow=math.max(0,1.05-depth*2.35)
+                local lit=math.max(0,.70-u*.34-v*.15)
+                local ray=math.max(0,sin(yy*.97+swell*2.1+xx*.035)-.38)*1.5
+                local gravel=((xx*29+yy*61+salt)%23)/23
+                local bank=math.max(0,1-depth*11)
+                local wet=bank*(.46+.28*gravel)
+                local rill=shallow*lit*(.35+.65*gravel)
+                local fall=math.max(0,1-((xx-flow)/42)^2-((yy-y)/19)^2)
+                local foam=math.max(0,1-math.abs(depth-.13)*33)
+                    *math.max(0,sin(xx*.23+yy*.18+salt*.09))
+                local r=15+shallow*21+ray*(7+lit*9)+wet*41+foam*55+fall*11
+                local g=47+shallow*44+ray*(13+lit*18)+rill*24+foam*67+fall*35
+                local b=64+shallow*42+ray*(14+lit*20)+rill*18+foam*64+fall*39
+                paint(xx,yy,r,g,b,.86+bank*.11)
             end
         end
     end
@@ -316,7 +325,9 @@ function M.basin(paint,ellipse,x,y,rng,checkpoint)
     local lip={{flow-14,upper},{flow-10,upper-4},{flow+9,upper-5},{flow+16,upper-1},
         {flow+7,upper+3},{flow-11,upper+4}}
     poly(paint,lip,65,112,112,.95,salt)
-    ellipse(flow+2,y+2,37,13,123,179,174,.39)
+    -- Broad reflected spill, then tight whitewater below the drop.
+    ellipse(flow+2,y+2,47,14,92,181,173,.34)
+    ellipse(flow+2,y+1,19,7,164,218,208,.19)
     for i=0,50 do
         if i%12==0 then checkpoint() end
         local wide=8+i*.13
