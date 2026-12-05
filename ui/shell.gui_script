@@ -147,14 +147,14 @@ ship=function(self)
         local choice=id
         local upgrade=index>2
         local x,y=475+((index-1)%2)*330,upgrade and 308 or 369
-        if choice=="ring" then x=640 end
+        if upgrade then x=choice=="resonator" and 430 or choice=="focus" and 850 or 640 end
         local selected=choice==current
         local owned=not upgrade or self.profile.resonator_owned==true
         local label=loadout.get(choice).name
-        if choice=="resonator" and not owned then label="Купить: "..label.." · "..loadout.price(choice).." кр." end
+        if choice=="resonator" and not owned then label=label.." · "..loadout.price(choice).." кр." end
         if choice=="focus" and not self.profile.eridan_signal_done then label=label.." · закрыт" end
         if choice=="ring" and not self.profile.eridan_thermal_done then label=label.." · закрыт" end
-        local node=rect(self,x,y,upgrade and 155 or 285,upgrade and 46 or 56,
+        local node=rect(self,x,y,upgrade and 195 or 285,upgrade and 46 or 56,
             selected and color(.17,.43,.45) or color(.10,.24,.31))
         text(self,x,y,label,upgrade and .60 or .91)
         if selected then rect(self,x,y-(upgrade and 18 or 23),upgrade and 114 or 180,2,color(.57,.84,.79)) end
