@@ -698,9 +698,19 @@ done
 start_phase landscape-16x9-echo 540x960 960 540 "READY credits=163 expeditions=3 module=pulse"
 tap 1073 265
 wait_log "FIELD JOURNAL stage=3"
+# The probe can log the new screen before the emulator has presented it.
+sleep .35
+focused_game || report_error "Lost game focus before opening the Echo route"
 tap 826 113
-wait_log "JOURNAL ROUTE planet=1:2 target=echo"
+if ! wait_marker "JOURNAL ROUTE planet=1:2 target=echo" 1 8; then
+    focused_game || report_error "Lost game focus while opening the Echo route"
+    ! grep -Fq 'EXODUS TOUCH MAP' "$log" ||
+        report_error "The notebook did not open the expected Echo orbit"
+    tap 826 113
+    wait_log "JOURNAL ROUTE planet=1:2 target=echo"
+fi
 wait_log "PLANET system=1 orbit=2 landable=true"
+sleep .35
 tap 810 200
 wait_log "LANDED seed=1636322743 planet=1:2 biome=frozen" 1 40
 wait_log "ICE ECHO POSITION x=1028 y=260"

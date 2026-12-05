@@ -280,6 +280,26 @@ function M.rasterize(w, checkpoint)
         stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror,p.depth,p.light)
     end
     draw_stones(M.height)
+    -- Compose a low, broken bank in the near field. It is not a collider;
+    -- leave the true walking line, entrance and banked resources uncovered.
+    local bank_rng=rng:fork("eridan.forebank.v1")
+    local banks=0
+    for _,a in ipairs({{115,240},{158,233},{205,244},{256,232},{422,233},{472,234},{523,242}}) do
+        local x,y=a[1]+bank_rng:integer(-6,6),a[2]+bank_rng:integer(-3,4)
+        local size=bank_rng:integer(33,49)
+        local pigment=bank_rng:integer(1,151)
+        local facing=bank_rng:integer(0,1)*2-1
+        local in_water=((x-basin_x)/122)^2+((y-basin_y+10)/63)^2<1
+        if banks<3 and not in_water and not frames_landmark(x,y,size)
+            and abs(y-trail_y[x])>59 and clear_ground(w,x,y-6,size*1.70) then
+            outcrops.bank(paint,ellipse,x,y,size,pigment,facing)
+            -- Warm fern silhouettes catch the same light as the neighbouring trail.
+            stamp(pixels,samples["rosette"..(pigment%3+1)],96,96,x+facing*size*.48,
+                y+size*.13,floor(size*.68),.85,facing<0,1,.43)
+            banks=banks+1
+            if banks==2 then checkpoint() end
+        end
+    end
     -- Large near-ground colonies frame the clearing on their own seed stream.
     local fungi=rng:fork("eridan.fungal-groves.v1")
     for _,a in ipairs({{120,218},{153,207},{188,243},{251,224},{308,245},{475,215},{517,208}}) do

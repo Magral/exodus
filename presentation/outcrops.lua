@@ -23,7 +23,7 @@ local function triangle(paint,a,b,c,light,salt)
     end
 end
 
-function M.draw(paint,ellipse,x,y,size,depth,seed)
+function M.draw(paint,ellipse,x,y,size,depth,seed,weathered)
     local jitter=(seed%11-5)*.045
     local h=size*(.46+jitter*.17)
     local w=size*.53
@@ -33,9 +33,28 @@ function M.draw(paint,ellipse,x,y,size,depth,seed)
     }
     ellipse(x+w*.16,y+1,w*1.32,h*.49,9,16,14,.91)
     local peak={x+w*jitter,y-h*.72}
-    local faces={78,103,87,57,51,65}
+    local faces=weathered and {86,134,115,67,48,70} or {78,103,87,57,51,65}
     for i=1,#v do
         triangle(paint,peak,v[i],v[i%#v+1],faces[i]*(.76+depth*.32),seed)
+    end
+end
+
+-- Stepped slabs share the existing rock palette. Surface cracks flow along
+-- faces, and lower debris stays at the base instead of floating above it.
+function M.bank(paint,ellipse,x,y,size,seed,facing)
+    ellipse(x+4,y+1,size*.80,size*.26,12,23,17,.92)
+    ellipse(x+size*.25,y+3,size*.48,size*.18,82,82,41,.40)
+    M.draw(paint,ellipse,x-facing*size*.30,y-size*.17,size*.92,1,seed,true)
+    M.draw(paint,ellipse,x+facing*size*.27,y-size*.04,size*.80,1,seed+7,true)
+    M.draw(paint,ellipse,x-facing*size*.48,y+size*.10,size*.38,1,seed+19)
+    M.draw(paint,ellipse,x+facing*size*.59,y+size*.10,size*.35,1,seed+31)
+    for i=1,16 do
+        local f=(i*17+seed)%29/29
+        local xx=x+(f-.5)*size*1.52
+        local yy=y+size*(.09+(i*11+seed)%13*.012)
+        local span=1+(i*3+seed)%4
+        ellipse(xx,yy,span+1,1.9,15,23,16,.48)
+        ellipse(xx,yy-1,span,1.1,98+i%5*6,97+i%3*8,63,.68)
     end
 end
 
