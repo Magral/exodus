@@ -43,6 +43,15 @@ function M.rasterize(kind)
             arm(63,55,78,62,3),arm(38,47,38,33,5),arm(48,48,53,28,5),arm(59,47,67,35,4)}
         o=material({.10,.19,.28},{.61,.78,.85},{.53,.91,.97},2,547)
     elseif kind=="suit" then
+        -- Broad shell, separated knee pads and a readable backpack at phone scale.
+        shape={arm(31,35,36,61,9),ell(37,47,14,24,.10),ell(55,27,13,15),ell(50,49,15,20,.17),
+            ell(64,43,9,10,-.31),arm(39,44,32,55,7),arm(32,55,41,61,5),
+            arm(64,43,65,56,7),arm(65,56,75,56,5),
+            arm(45,63,38,77,7),arm(38,77,34,84,6),
+            arm(54,63,61,75,7),arm(61,75,62,83,6),ell(38,86,9,5),ell(66,86,10,5)}
+        o=material({.14,.18,.22},{.72,.75,.73},{.82,.91,.93},2,73)
+        o.rim_strength=.46
+    elseif kind=="suit" then
         shape={ell(38,47,13,22,.20),ell(55,27,13,15),ell(50,49,15,20,.17),
             arm(38,43,32,55,7),arm(32,55,42,61,5),arm(61,42,65,56,7),
             arm(65,56,75,56,5),arm(45,63,38,77,7),arm(38,77,34,84,6),
@@ -77,16 +86,27 @@ function M.rasterize(kind)
                     end
                     if (x-78)^2+(y-51)^2<3.3 then r,g,b=199,207,167 end
                 elseif kind=="suit" then
-                    if x<43 and y>36 and y<62 then
-                        r,g,b=math.floor(r*.50),math.floor(g*.64),math.floor(b*.69)
+                    local backpack=x<42 and y>32 and y<61
+                    local elbow=(x-65)^2+(y-55)^2<29 or (x-32)^2+(y-55)^2<20
+                    local knee=(x-37)^2+(y-75)^2<29 or (x-61)^2+(y-74)^2<28
+                    local armor=((x-53)/10)^2+((y-46+(x-52)*.13)/8.3)^2<1
+                    local glass=((x-59)/9.3)^2+((y-26+(x-59)*.10)/6.7)^2<1
+                    if backpack or elbow or knee or y>=80 then
+                        r,g,b=math.floor(r*.49),math.floor(g*.62),math.floor(b*.68)
                     end
-                    if ((x-59)/8.5)^2+((y-26+(x-59)*.10)/6.7)^2<1 then
-                        r,g,b=27+math.floor((x-51)*2),53+math.floor((x-51)*3),72+math.floor((x-51)*4)
-                        if y<24 then r,g,b=70,140,163 end
+                    if armor then
+                        local edge=math.max(0,1-math.abs(y-41+(x-52)*.13)*.75)
+                        r,g,b=math.floor(r*.87+edge*29),math.floor(g*.94+edge*33),math.floor(b*.99+edge*37)
                     end
-                    if (x-38)^2+(y-44)^2<8 or (x-65)^2+(y-43)^2<5 then r,g,b=103,208,210 end
-                    if x>45 and x<58 and y>=57 and y<=60 then r,g,b=164,115,63 end
-                    if y>=80 then r,g,b=math.floor(r*.66),math.floor(g*.64),math.floor(b*.61) end
+                    if glass then
+                        r,g,b=23+math.floor((x-50)*2),44+math.floor((x-50)*3),63+math.floor((x-50)*3)
+                        if y<24 then r,g,b=62,131,166 end
+                        if x>=58 and y<=22 then r,g,b=130,190,205 end
+                    end
+                    if ((x-63)/4.2)^2+((y-41)/3.3)^2<1 then r,g,b=207,136,54 end
+                    if x>=32 and x<36 and y>=39 and y<46 then r,g,b=104,205,192 end
+                    if x>=29 and x<34 and y>=48 and y<52 then r,g,b=192,133,61 end
+                    if x>45 and x<58 and y>=57 and y<=60 then r,g,b=168,126,69 end
                 elseif kind=="ice_fauna" then
                     if (x-70)^2+(y-47)^2<7 then r,g,b=163,222,230 end
                 elseif (x-42)^2+(y-28)^2<6 or (x-54)^2+(y-28)^2<6 then r,g,b=217,97,46 end
