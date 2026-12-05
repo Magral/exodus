@@ -70,6 +70,7 @@ local function clear(self)
     self.release_notice=nil
     self.water_nodes=nil
     self.view_root,self.view_x,self.view_y=nil,nil,nil
+    self.view_clip,self.view_width,self.frame_bg=nil,nil,nil
 end
 local function button(self,x,y,w,label,fn)
     local n=rect(self,x,y,w,62,color(.11,.29,.36))
@@ -77,9 +78,14 @@ local function button(self,x,y,w,label,fn)
     self.buttons[#self.buttons+1]={node=n,fn=fn}
     return caption
 end
+local function safe_width()
+    local safe=window.get_safe_area()
+    return viewport.safe_width(safe.width,safe.height)
+end
+
 local function frame(self,title)
     clear(self)
-    rect(self,640,360,1280,720,color(.035,.055,.075))
+    self.frame_bg=rect(self,640,360,safe_width(),720,color(.035,.055,.075))
     if title then text(self,640,664,title,1.35) end
 end
 local function release_notice(self, text)
@@ -780,10 +786,19 @@ local function refresh_snow(self,time)
     end
 end
 
+local function update_aperture(self,width)
+    local w,h=expedition.width,expedition.height
+    local next_width=viewport.aperture(w,width)
+    if self.view_width==next_width then return end
+    self.view_width=next_width
+    gui.set_size(self.view_clip,v(next_width,h))
+    probe(self,"FIELD WIDTH %.0f",next_width)
+end
+
 local function follow_world(self,dt)
     local player=self.world.player
     self.view_x,self.view_y=viewport.follow(self.view_x,self.view_y,player.x,player.y,
-        expedition.width,expedition.height,dt)
+        expedition.width,expedition.height,dt,self.view_width)
     -- The root is a child of the clip centered at (ox+w/2,oy+h/2).
     -- All artwork retains the unzoomed coordinates assigned at construction.
     gui.set_position(self.view_root,v(-viewport.zoom*(ox+self.view_x),-viewport.zoom*(oy+self.view_y)))
@@ -1151,6 +1166,8 @@ draw_world=function(self)
     self.resources={}; self.enemies={}
     local w,h=expedition.width,expedition.height
     local clip=rect(self,ox+w*.5,oy+h*.5,w,h,color(1,1,1))
+    self.view_clip=clip
+    update_aperture(self,safe_width())
     gui.set_clipping_mode(clip,gui.CLIPPING_MODE_STENCIL)
     gui.set_clipping_visible(clip,false)
     self.view_root=rect(self,0,0,1,1,color(1,1,1,0))
@@ -1925,7 +1942,16 @@ function init(self)
     window.set_listener(function(instance,event)
         if event==window.WINDOW_EVENT_FOCUS_LOST or event==window.WINDOW_EVENT_RESIZED then
             release(instance)
-            if event==window.WINDOW_EVENT_FOCUS_LOST then save_checkpoint(instance) end
+            if event==window.WINDOW_EVENT_FOCUS_LOST then
+                save_checkpoint(instance)
+            else
+                local width=safe_width()
+                if instance.frame_bg then gui.set_size(instance.frame_bg,v(width,720)) end
+                if instance.view_clip then
+                    update_aperture(instance,width)
+                    follow_world(instance,0)
+                end
+            end
         end
     end)
     local raw=self.profile.active
@@ -1969,7 +1995,9 @@ local function press(self,source,a)
     end
     if self.state.paused or not self.stick_base or not a.screen_x or not a.screen_y then return end
     local pos=gui.screen_to_local(self.stick_base,v(a.screen_x,a.screen_y))
-    if pos.x<ox or pos.x>ox+expedition.width or pos.y<oy or pos.y>oy+expedition.height then return end
+    local field_left=ox+(expedition.width-self.view_width)*.5
+    if pos.x<field_left or pos.x>field_left+self.view_width
+        or pos.y<oy or pos.y>oy+expedition.height then return end
     self.pointer,self.touch_id,self.stick_origin=source,a.id,pos
     if source==TOUCH then probe(self,"BEGIN x=%.1f y=%.1f",pos.x,pos.y) end
     gui.set_position(self.stick_base,pos)
