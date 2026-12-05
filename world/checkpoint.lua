@@ -2,6 +2,7 @@ local profile = require "persistence.profile"
 -- Restore mutable state onto a fresh, deterministic sector. Never persist assets,
 -- input gestures, or transient visual effects.
 local expedition=require "world.expedition"
+local chill_limit=require("world.loadout").get("chill").chill_seconds
 local genesis=require "world.genesis"
 local ruins=require "world.ruins"
 local frozen_station=require "world.frozen_station"
@@ -20,7 +21,7 @@ function M.capture(w,ordinal)
         player={p.x,p.y,p.hp,p.shield,p.cooldown}, taken={}, enemies={}}
     for i,r in ipairs(w.resources) do data.taken[i]=r.taken==true end
     for i,e in ipairs(w.enemies) do
-        data.enemies[i]={e.x,e.y,e.hp,e.cooldown,e.active==true,e.windup or 0,e.recovery or 0,e.exposed==true}
+        data.enemies[i]={e.x,e.y,e.hp,e.cooldown,e.active==true,e.windup or 0,e.recovery or 0,e.exposed==true,e.chill}
     end
     data.scan=w.beacon and not w.beacon.taken and (w.beacon.scan or 0) or 0
     if w.ruin then data.ruin=ruins.capture(w.ruin) end
@@ -116,6 +117,9 @@ function M.restore(data,p,catalog)
             or not in_range(row[3],0,e.hp) or not in_range(row[4],0,1)
             or type(row[5])~="boolean" or not in_range(row[6],0,e.windup_total or 0)
             or not in_range(row[7],0,expedition.counter_seconds) or type(row[8])~="boolean" then return end
+        if row[9]~=nil and (w.module~="chill" or row[3]<=0 or e.family=="drifter"
+            or not in_range(row[9],0,chill_limit) or row[9]==0) then return end
+        e.chill=row[9]
         e.x,e.y,e.hp,e.cooldown,e.active=row[1],row[2],row[3],row[4],row[5]
         e.windup=row[6]>0 and row[6] or nil
         e.recovery=row[7]>0 and row[7] or nil
