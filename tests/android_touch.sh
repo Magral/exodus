@@ -216,6 +216,8 @@ tap 805 308
 wait_log "MODULE UNAVAILABLE id=focus"
 tap 640 308
 wait_log "MODULE UNAVAILABLE id=ring"
+tap 640 369
+wait_log "MODULE UNAVAILABLE id=chill"
 if grep -Fq 'EXODUS TOUCH MODULE PURCHASE' "$log"; then
     report_error "A module was bought without enough credits"
 fi

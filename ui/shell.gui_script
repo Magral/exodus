@@ -142,21 +142,23 @@ ship=function(self)
     text(self,640,416,"БОЕВОЙ МОДУЛЬ",.72,color(.59,.77,.81))
     local current=profile.equipped(self.profile)
     local module_notice=text(self,640,267,loadout.get(current).detail,.68,color(.66,.80,.83))
-    for index,id in ipairs({"pulse","arc","resonator","focus","ring"}) do
+    for index,id in ipairs({"pulse","arc","resonator","focus","ring","chill"}) do
         -- Local loop value captured independently in Lua 5.1.
         local choice=id
-        local upgrade=index>2
-        local x,y=475+((index-1)%2)*330,upgrade and 308 or 369
-        if upgrade then x=choice=="resonator" and 430 or choice=="focus" and 850 or 640 end
+        local upgrade=index>2 and choice~="chill"
+        local x= (choice=="pulse" or choice=="resonator") and 430
+            or (choice=="arc" or choice=="focus") and 850 or 640
+        local y=upgrade and 308 or 369
         local selected=choice==current
         local owned=not upgrade or self.profile.resonator_owned==true
         local label=loadout.get(choice).name
         if choice=="resonator" and not owned then label=label.." · "..loadout.price(choice).." кр." end
         if choice=="focus" and not self.profile.eridan_signal_done then label=label.." · закрыт" end
         if choice=="ring" and not self.profile.eridan_thermal_done then label=label.." · закрыт" end
-        local node=rect(self,x,y,upgrade and 195 or 285,upgrade and 46 or 56,
+        if choice=="chill" and not self.profile.guardian_core_logged then label=label.." · закрыт" end
+        local node=rect(self,x,y,195,upgrade and 46 or 56,
             selected and color(.17,.43,.45) or color(.10,.24,.31))
-        text(self,x,y,label,upgrade and .60 or .91)
+        text(self,x,y,label,(upgrade or choice=="chill") and .67 or .91)
         if selected then rect(self,x,y-(upgrade and 18 or 23),upgrade and 114 or 180,2,color(.57,.84,.79)) end
         self.buttons[#self.buttons+1]={node=node,fn=function()
             if choice==current then return end
@@ -164,6 +166,7 @@ ship=function(self)
             if not candidate then
                 gui.set_text(module_notice,bought=="contract" and "Фокус: завершите «Сверку сигнала»."
                     or bought=="thermal" and "Кольцо: завершите «Термослед»."
+                    or bought=="core" and "Иней: доставьте ядро лесного Стража."
                     or "Не хватает кредитов. Резонатор усиливает контратаку.")
                 probe(self,"MODULE UNAVAILABLE id=%s",choice)
                 return
@@ -731,11 +734,13 @@ local function refresh(self,dt)
         gui.set_enabled(nodes[1],visible); gui.set_enabled(nodes[2],visible)
     end
     local in_danger, exposed_nearby=false,false
+    local chilled
     for i,e in ipairs(w.enemies) do
         local nodes=self.enemies[i]
         local x,y,scale=ground(e)
         place(nodes.sprite,x,y,scale)
         place(nodes.shadow,x,y,scale,3,-5)
+        if e.hp>0 and e.chill then chilled={x=x,y=y,scale=scale,time=e.chill} end
         gui.set_enabled(nodes.sprite,e.hp>0)
         gui.set_enabled(nodes.shadow,e.hp>0)
         if nodes.warning then
@@ -762,6 +767,11 @@ local function refresh(self,dt)
                 end
             end
         end
+    end
+    gui.set_enabled(self.chill_halo,chilled~=nil)
+    if chilled then
+        place(self.chill_halo,chilled.x,chilled.y,chilled.scale,0,-8)
+        gui.set_color(self.chill_halo,color(.61,.86,1,.32+chilled.time*.60))
     end
     local hud=self.hud
     local anomaly=w.anomaly
@@ -945,6 +955,7 @@ local function refresh(self,dt)
         local remaining=math.max(0,(w.shot.until_time-w.time)/expedition.impact_seconds)
         place(self.shot,x,y,scale*(1.15-remaining*.35),0,8)
         gui.set_color(self.shot,w.shot.counter and color(.52,.98,.90,remaining)
+            or w.shot.chilled and color(.59,.86,1,remaining)
             or w.shot.focused and color(.71,.70,1,remaining) or color(.99,.75,.32,remaining*.82))
         if w.module=="focus" and self.last_shot~=w.shot then
             probe(self,"MODULE FOCUS steady=%s",tostring(w.shot.focused==true))
@@ -969,6 +980,7 @@ local function refresh(self,dt)
     if w.shot and w.shot.ring and self.last_shot~=w.shot then
         probe(self,"MODULE RING secondary=%d",#w.shot.ring)
     end
+    if w.shot and w.shot.chilled and self.last_shot~=w.shot then probe(self,"MODULE CHILL applied") end
     self.last_shot=w.shot
 end
 local function artwork(self,texture,x,y,w,h,tint)
@@ -1161,6 +1173,10 @@ draw_world=function(self)
     end
     self.actor_x,self.actor_facing=nil,1
     self.last_shot,self.counter_confirmation=self.world.shot,nil
+    self.chill_halo=disc(self,43,color(.61,.86,1,0))
+    gui.set_inner_radius(self.chill_halo,19)
+    gui.set_perimeter_vertices(self.chill_halo,18)
+    gui.set_enabled(self.chill_halo,false)
     self.player_shadow=artwork(self,"ground_shadow",0,0,41,16)
     self.player=artwork(self,"suit",0,0,50,54)
     self.shot=disc(self,17,color(.99,.75,.28,.8))

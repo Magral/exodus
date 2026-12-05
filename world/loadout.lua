@@ -9,7 +9,9 @@ local kits={
     focus={name="Фокус",detail="На месте сильнее; на ходу слабее Импульса",
         range=134,damage=7,cooldown=.62,steady_bonus=10},
     ring={name="Кольцо",detail="На близкой дистанции задевает до трёх врагов вокруг",
-        range=90,damage=10,cooldown=.66,ring_damage=8}
+        range=90,damage=10,cooldown=.66,ring_damage=8},
+    chill={name="Иней",detail="На миг замедляет врага; не останавливает атаку",
+        range=138,damage=8,cooldown=.94,chill_seconds=.64,chill_speed=.52}
 }
 function M.id(id) return kits[id] and id or "pulse" end
 function M.price(id) return kits[id] and (kits[id].price or 0) end

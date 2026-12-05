@@ -12,11 +12,15 @@ function M.valid(p)
     return type(p) == "table" and p.schema == M.schema
         and uint(p.seed) and uint(p.credits) and uint(p.revision) and uint(p.expeditions)
 end
+local function core_access(p)
+    return p.eridan_signal_done == true and p.eridan_thermal_done == true and p.guardian_core_logged == true
+end
 function M.equipped(p)
     local id = loadout.id(p.module)
     if id == "resonator" and p.resonator_owned ~= true then return "pulse" end
     if id == "focus" and p.eridan_signal_done ~= true then return "pulse" end
     if id == "ring" and not (p.eridan_signal_done == true and p.eridan_thermal_done == true) then return "pulse" end
+    if id == "chill" and not core_access(p) then return "pulse" end
     return id
 end
 function M.survey_enabled(p)
@@ -29,8 +33,7 @@ function M.scout_rig(p)
     return not M.cargo_rig(p) and p.eridan_signal_done == true and p.scout_rig == true
 end
 function M.guard_rig(p)
-    return not M.cargo_rig(p) and not M.scout_rig(p) and p.eridan_signal_done == true
-        and p.eridan_thermal_done == true and p.guardian_core_logged == true and p.guard_rig == true
+    return not M.cargo_rig(p) and not M.scout_rig(p) and core_access(p) and p.guard_rig == true
 end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
@@ -51,6 +54,7 @@ function M.equip(p, id)
     if not price then return nil, "unknown" end
     if id == "focus" and p.eridan_signal_done ~= true then return nil, "contract" end
     if id == "ring" and not (p.eridan_signal_done == true and p.eridan_thermal_done == true) then return nil, "thermal" end
+    if id == "chill" and not core_access(p) then return nil, "core" end
     local candidate = M.copy(p)
     local bought = price > 0 and not candidate.resonator_owned
     if bought then

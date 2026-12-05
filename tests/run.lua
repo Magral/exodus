@@ -131,6 +131,38 @@ do
     e.step(w,1/30)
     assert(nearest.hp==20 and second.hp==22 and third.hp==22)
 end
+do
+    local genesis=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local pilot=profile.new(62)
+    pilot.eridan_signal_done,pilot.eridan_thermal_done=true,true
+    assert(not profile.equip(pilot,"chill"))
+    pilot.guardian_core_logged,pilot.expeditions=true,1
+    pilot=assert(profile.equip(pilot,"chill"))
+    assert(pilot.module=="chill" and pilot.credits==0)
+    local catalog=genesis.catalog(pilot.seed)
+    local forest=catalog[1].planets[4]
+    local seed=genesis.expedition_seed(pilot.seed,forest,pilot.expeditions)
+    local w=e.new(seed,forest,"chill")
+    local target=w.enemies[1]
+    w.player.x,w.player.y=390,255
+    target.x,target.y,target.home=482,255,{x=482,y=255}
+    local before=target.hp
+    e.step(w,1/30)
+    assert(w.shot.chilled and target.chill and target.hp==before-8)
+    local saved=assert(checkpoint.capture(w,pilot.expeditions))
+    local cold=assert(checkpoint.restore(saved,pilot,catalog))
+    local resumed=cold.enemies[1]
+    assert(resumed.chill==target.chill)
+    local fast=assert(checkpoint.restore(saved,pilot,catalog))
+    fast.enemies[1].chill=nil
+    e.step(cold,1/30); e.step(fast,1/30)
+    assert(resumed.x>fast.enemies[1].x,"chilled enemy must move more slowly")
+    for i=1,20 do e.step(cold,1/30) end
+    assert(not resumed.chill and cold.player.cooldown>0)
+    saved.enemies[1][9]=1
+    assert(not checkpoint.restore(saved,pilot,catalog))
+end
 local steady
 impact,spread,jump,steady=module_encounter("focus")
 assert(impact==17 and spread==0 and not jump and steady)
