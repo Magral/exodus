@@ -7,6 +7,7 @@ local landmarks = require "presentation.landmarks"
 local tall_tree = require "presentation.canopy"
 local outcrops = require "presentation.outcrops"
 local understory = require "presentation.understory"
+local fungal_grove = require "presentation.fungal_grove"
 local glacier = require "presentation.glacier"
 local M = { width = 560, height = 255 }
 local floor, min, max, abs, sin, sqrt = math.floor, math.min, math.max, math.abs, math.sin, math.sqrt
@@ -279,6 +280,19 @@ function M.rasterize(w, checkpoint)
         stamp(pixels,samples[p.kind..p.sample],96,96,p.x,p.y,p.size,p.tint,p.mirror,p.depth,p.light)
     end
     draw_stones(M.height)
+    -- Large near-ground colonies frame the clearing on their own seed stream.
+    local fungi=rng:fork("eridan.fungal-groves.v1")
+    for _,a in ipairs({{120,218},{153,207},{188,243},{251,224},{308,245},{475,215},{517,208}}) do
+        local x,y=a[1]+fungi:integer(-5,5),a[2]+fungi:integer(-4,4)
+        local size= fungi:integer(33,49)
+        local pigment=fungi:integer(1,151)
+        local in_water=((x-basin_x)/118)^2+((y-basin_y+14)/56)^2<1
+        if not in_water and not frames_landmark(x,y,size*.85)
+            and abs(y-trail_y[x])>37 and clear_ground(w,x,y,size*.93) then
+            fungal_grove.draw(paint,ellipse,x,y,size,pigment)
+        end
+        checkpoint()
+    end
     local anchor=arch_x and {x=arch_x/M.width*1120, y=(M.height-arch_y)/M.height*510}
     return camera.warp(pixels,M.width,M.height,checkpoint),water,anchor
 end
