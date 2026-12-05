@@ -25,7 +25,10 @@ function M.capture(w,ordinal)
     if w.ruin then data.ruin=ruins.capture(w.ruin) end
     if w.frozen_station then data.frozen_station=frozen_station.capture(w.frozen_station) end
     if w.survey then data.survey=true end
-    if w.anomaly then data.anomaly=true end
+    if w.anomaly then
+        data.anomaly=true
+        if w.anomaly_hit then data.anomaly_hit=true end
+    end
     data.contract=w.contract
     return data
 end
@@ -46,7 +49,9 @@ function M.restore(data,p,catalog)
     if (data.survey==true) ~= survey then return end
     if data.anomaly~=nil and (data.anomaly~=true or p.eridan_signal_done~=true or
         planet.id~=ice_anomaly.planet or planet.biome~="frozen") then return end
+    if data.anomaly_hit~=nil and (data.anomaly_hit~=true or data.anomaly~=true) then return end
     local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true)
+    w.anomaly_hit=data.anomaly_hit
     local pl=data.player
     if type(pl)~="table" or not in_range(pl[1],20,expedition.width-20)
         or not in_range(pl[2],20,expedition.height-20)
@@ -79,7 +84,7 @@ function M.restore(data,p,catalog)
         w.frozen_station=nil
     end
     if data.contract~=nil then
-        if data.contract~=contracts.id or not contracts.available(p,planet) or not w.frozen_station or not w.beacon then return end
+        if not contracts.available(p,planet,data.contract) or not contracts.sector_matches(w,data.contract) then return end
         w.contract=data.contract
     end
     if w.cargo>expedition.capacity then return end

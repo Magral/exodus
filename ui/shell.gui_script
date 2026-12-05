@@ -282,32 +282,43 @@ map=function(self,selected)
         rect(self,810,200,270,62,color(.081,.13,.16))
         text(self,810,200,"Только сканирование",.82,color(.58,.68,.71))
     end
-    if contracts.available(self.profile,planet) then
-        button(self,1090,200,236,"Контракт",function() draw_contract(self) end)
-    elseif planet.id==contracts.planet and self.profile.eridan_signal_done then
-        text(self,1090,200,"Контракт выполнен",.68,color(.49,.77,.68))
-        text(self,1090,165,"Разлом доступен на радаре",.57,color(.72,.71,1))
+    local next_contract=contracts.next(self.profile,planet)
+    if planet.id==contracts.planet and self.profile.eridan_signal_done then
         probe(self,"CONTRACT COMPLETE %s",contracts.id)
+    end
+    if next_contract then
+        button(self,1090,200,236,next_contract==contracts.thermal and "Термослед" or "Контракт",
+            function() draw_contract(self,next_contract) end)
+    elseif planet.id==contracts.planet and self.profile.eridan_thermal_done then
+        text(self,1090,200,"Контракты выполнены",.68,color(.49,.77,.68))
+        text(self,1090,165,"Разлом доступен на радаре",.57,color(.72,.71,1))
+        probe(self,"CONTRACT COMPLETE %s",contracts.thermal)
     end
     button(self,470,200,270,"На корабль",function() assert(state.transition(self.state,"SHIP")); ship(self) end)
     probe(self,"PLANET system=%d orbit=%d landable=%s",self.system_index,self.planet_index,tostring(planet.landable))
 end
-draw_contract=function(self)
+draw_contract=function(self,id)
     local planet=self.catalog[self.system_index].planets[self.planet_index]
-    if not contracts.available(self.profile,planet) then map(self); return end
-    frame(self,"КОНТРАКТ · СВЕРКА СИГНАЛА")
+    if not contracts.available(self.profile,planet,id) then map(self); return end
+    local thermal=id==contracts.thermal
+    frame(self,thermal and "КОНТРАКТ · ТЕРМОСЛЕД" or "КОНТРАКТ · СВЕРКА СИГНАЛА")
     rect(self,640,390,780,328,color(.063,.124,.168))
     rect(self,640,551,780,3,color(.27,.57,.60))
     text(self,640,512,"ЭРИДАН II",1.24,color(.60,.88,.92))
-    text(self,640,457,"Восстановите питание станции и заберите запись.",.86)
-    text(self,640,418,"Дойдите до маяка и дождитесь окончания сканирования.",.84)
-    text(self,640,368,"Идите вдоль проходов между ледяными уступами.",.77,color(.68,.81,.82))
-    text(self,640,339,"Страж предупреждает об атаке: отойдите из круга.",.76,color(.68,.81,.82))
-    text(self,640,288,"Бонус: +"..contracts.bonus.." кр. и модуль «Фокус»",.91,color(.92,.74,.46))
+    text(self,640,457,thermal and "Заберите образец разлома в фазе охлаждения."
+        or "Восстановите питание станции и заберите запись.",.86)
+    text(self,640,418,thermal and "Доставьте образец на корабль, не попав под выброс."
+        or "Дойдите до маяка и дождитесь окончания сканирования.",.84)
+    text(self,640,368,thermal and "Ищите сиреневую метку на радаре."
+        or "Идите вдоль проходов между ледяными уступами.",.77,color(.68,.81,.82))
+    text(self,640,339,thermal and "Если заденет выброс, обычная цена груза сохранится."
+        or "Страж предупреждает об атаке: отойдите из круга.",.76,color(.68,.81,.82))
+    text(self,640,288,thermal and ("Бонус: +"..contracts.thermal_bonus.." кр. за чистую пробу")
+        or ("Бонус: +"..contracts.bonus.." кр. и модуль «Фокус»"),.91,color(.92,.74,.46))
     self.notice=text(self,640,233,"Обычная высадка доступна с карты.",.65,color(.64,.79,.80))
     button(self,470,160,262,"К карте",function() map(self) end)
-    button(self,806,160,320,"Принять и высадиться",function() landing(self,contracts.id) end)
-    probe(self,"CONTRACT BRIEF %s",contracts.id)
+    button(self,806,160,320,"Принять и высадиться",function() landing(self,id) end)
+    probe(self,"CONTRACT BRIEF %s",id)
 end
 
 local function ground(a)
@@ -699,7 +710,20 @@ local function refresh(self,dt)
             self.contract_beacon_recorded=save_checkpoint(self)
         end
     end
-    if w.contract then
+    if w.contract==contracts.thermal then
+        local sample,clean=contracts.progress(w)
+        local status=not clean and "ТЕРМОСЛЕД · ВЫБРОС ЗАДЕЛ · БЕЗ БОНУСА"
+            or sample and "ТЕРМОСЛЕД · ПРОБА В ГРУЗЕ"
+            or "ТЕРМОСЛЕД · ПРОБА БЕЗ ВЫБРОСА"
+        if hud.contract_status~=status then
+            hud.contract_status=status
+            readout(hud.biome_caption,status)
+            gui.set_color(hud.biome_caption,sample and clean and GREEN or AMBER)
+            probe(self,"THERMAL OBJECTIVES sample=%s clean=%s",tostring(sample),tostring(clean))
+            -- Preserve a failed clean-room objective exactly like acquired cargo.
+            if not clean or sample then self.checkpoint_time=nil; save_checkpoint(self) end
+        end
+    elseif w.contract then
         local record,beacon=contracts.progress(w)
         local status="КОНТРАКТ  ·  СТАНЦИЯ "..(record and "+" or "—").."  ·  МАЯК "..(beacon and "+" or "—")
         if hud.contract_status~=status then
@@ -1272,8 +1296,7 @@ local function prepare_landing(self,w,restored)
 end
 landing=function(self,contract_id)
     local planet=self.catalog[self.system_index].planets[self.planet_index]
-    if not planet.landable or (contract_id and
-        (contract_id~=contracts.id or not contracts.available(self.profile,planet))) then return false end
+    if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
     local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true)
@@ -1328,7 +1351,10 @@ settle=function(self)
     local extracted=w.outcome=="extracted"
     text(self,640,440,(extracted and "Доставлено ресурсов: " or "Потеряно ресурсов: ")..w.cargo,1.1)
     local payout=text(self,640,390,extracted and "Кредиты за доставку: "..reward or "Кредиты на борту: "..self.profile.credits,1.1)
-    if w.contract then
+    if w.contract==contracts.thermal then
+        text(self,640,351,bonus>0 and ("Термослед: +"..bonus.." кр.")
+            or "Термослед не завершён: бонус не начислен.",.72,bonus>0 and GREEN or MUTED)
+    elseif w.contract then
         text(self,640,351,bonus>0 and ("Добыча: "..base_reward.."  ·  Контракт: +"..bonus.."  ·  Фокус открыт")
             or "Контракт не завершён: бонус не начислен.",.72,bonus>0 and GREEN or MUTED)
     elseif extracted and w.beacon and w.beacon.taken then
@@ -1339,7 +1365,10 @@ settle=function(self)
     local confirmed=false
     local candidate=profile.copy(self.profile)
     candidate.credits=math.min(2147483646,candidate.credits+reward)
-    if bonus>0 then candidate.eridan_signal_done=true end
+    if bonus>0 then
+        if w.contract==contracts.thermal then candidate.eridan_thermal_done=true
+        else candidate.eridan_signal_done=true end
+    end
     candidate.active=nil
     if extracted and ((w.ruin and w.ruin.retrieved) or (w.frozen_station and w.frozen_station.retrieved)) then
         candidate.archives=math.min(2147483646,candidate.archives+1)

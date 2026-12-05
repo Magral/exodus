@@ -19,7 +19,7 @@ local function write(slot,p)
         and check.expeditions==p.expeditions and check.module==p.module
         and check.active==p.active and check.archives==p.archives
         and check.resonator_owned==p.resonator_owned
-        and check.eridan_signal_done==p.eridan_signal_done
+        and check.eridan_signal_done==p.eridan_signal_done and check.eridan_thermal_done==p.eridan_thermal_done
         and check.survey_owned==p.survey_owned and check.survey_active==p.survey_active
 end
 function M.save(p, mirror)

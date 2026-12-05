@@ -26,6 +26,7 @@ function M.copy(p)
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,
+        eridan_thermal_done = p.eridan_signal_done == true and p.eridan_thermal_done == true,
         survey_owned = p.survey_owned == true, survey_active = M.survey_enabled(p),
         active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
 end

@@ -612,9 +612,10 @@ open_eridan_ii_after_cold_start
 wait_log "CONTRACT COMPLETE eridan_signal"
 adb exec-out screencap -p > "$reports/$phase-completed.png"
 tap 1090 200
-sleep 1
-if grep -Fq 'EXODUS TOUCH CONTRACT BRIEF' "$log"; then
-    report_error "Completed contract can be accepted again"
+wait_log "CONTRACT BRIEF eridan_thermal"
+adb exec-out screencap -p > "$reports/$phase-thermal-brief.png"
+if grep -Fq 'EXODUS TOUCH CONTRACT BRIEF eridan_signal' "$log"; then
+    report_error "Completed signal contract can be accepted again"
 fi
 finish_probe
 # The previous contract delivered the required archive and left a real balance.

@@ -197,6 +197,7 @@ function M.step(w, dt)
     if anomaly and not anomaly.taken then
         local d=dist2(p,anomaly)
         if d<=ice_anomaly.radius^2 and ice_anomaly.crossed_pulse(previous_time,w.time) then
+            w.anomaly_hit=true
             hurt(p,24)
         elseif d<=ice_anomaly.pickup^2 and w.cargo<M.capacity and ice_anomaly.phase(w.time)=="recover" then
             collect(w,anomaly)
