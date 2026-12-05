@@ -17,6 +17,8 @@ update_frequency = 60
 game_binding = /input/game.input_bindingc
 
 [android]
+immersive_mode = 1
+display_cutout = 0
 package = org.magral.exodus
 minimum_sdk_version = 26
 version_code = 1

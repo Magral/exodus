@@ -313,6 +313,11 @@ if ! grep -Eq "$pickup_pattern" "$log"; then
     wait_log "STOP x=" 2
 fi
 grep -Eq "$pickup_pattern" "$log" || report_error "The first resource was not collected in 20:9"
+# The terrain, not the HUD, extends beyond the old left boundary at x=80.
+grep -Eq 'EXODUS TOUCH FIELD WIDTH 1[3-4][0-9][0-9]$' "$log" ||
+    report_error "The 20:9 expedition did not widen the field"
+tap 54 355
+wait_log "BEGIN x=54."
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 tap 1108 80
 wait_log "CHECKPOINT cargo=1 x="
