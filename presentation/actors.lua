@@ -16,7 +16,7 @@ end
 function M.rasterize(kind)
     if kind=="ground_shadow" then
         return shadow.generate(M.size,M.size,{radius_x=.48,radius_y=.40,softness=.70,
-            opacity=.82,color={r=.004,g=.011,b=.012}})
+            opacity=.82,color={r=1,g=1,b=1}})
     end
     local shape,o
     if kind=="cargo_mineral" or kind=="cargo_metal" or kind=="cargo_flora" then
