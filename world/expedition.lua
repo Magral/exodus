@@ -25,21 +25,26 @@ local function move(a, x, y, speed, dt, shelves)
         if shelves then navigation.move(shelves,a,nx,ny) else a.x,a.y=nx,ny end
     end
 end
-function M.flight_conditions(planet)
-    if not planet or planet.starter then return 148,M.extract_seconds end
+M.cargo_rig_speed=.88
+M.cargo_rig_slots=2
+function M.flight_conditions(planet,cargo_rig)
+    local speed=148*(cargo_rig and M.cargo_rig_speed or 1)
+    if not planet or planet.starter then return speed,M.extract_seconds end
     -- The suit compensates for most gravity and pressure differences.
-    return 148*clamp(math.sqrt(1/planet.gravity),.90,1.14),
+    return speed*clamp(math.sqrt(1/planet.gravity),.90,1.14),
         M.extract_seconds+clamp((1-planet.pressure)*.65,0,.50)
 end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey,anomaly_enabled)
+function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig)
     local rng = random.new(seed)
-    local speed,extract_time=M.flight_conditions(planet)
+    cargo_rig=cargo_rig==true
+    local speed,extract_time=M.flight_conditions(planet,cargo_rig)
     survey=survey==true
     if survey then extract_time=extract_time*M.survey_extract_factor end
     local w = { seed = seed, planet = planet, module=loadout.id(module), speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
+        cargo_rig=cargo_rig, capacity=M.capacity+(cargo_rig and M.cargo_rig_slots or 0),
         survey=survey, scan_time=survey and M.survey_scan_seconds or M.beacon_scan_seconds,
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=M.max_shield, cooldown=0 },
@@ -189,7 +194,7 @@ function M.step(w, dt)
         move(p,w.target_x,w.target_y,w.speed,dt,w.ice_shelves)
     end
     for _,r in ipairs(w.resources) do
-        if not r.story and not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
+        if not r.story and not r.taken and w.cargo < w.capacity and dist2(p,r) <= 23^2 then
             collect(w,r)
         end
     end
@@ -199,7 +204,7 @@ function M.step(w, dt)
         if d<=ice_anomaly.radius^2 and ice_anomaly.crossed_pulse(previous_time,w.time) then
             w.anomaly_hit=true
             hurt(p,24)
-        elseif d<=ice_anomaly.pickup^2 and w.cargo<M.capacity and ice_anomaly.phase(w.time)=="recover" then
+        elseif d<=ice_anomaly.pickup^2 and w.cargo<w.capacity and ice_anomaly.phase(w.time)=="recover" then
             collect(w,anomaly)
         end
     end
@@ -207,7 +212,7 @@ function M.step(w, dt)
     if beacon and not beacon.taken then
         local dx,dy=p.x-previous_x,p.y-previous_y
         beacon.near=dist2(p,beacon)<=34^2
-        if beacon.near and w.cargo<M.capacity and dx*dx+dy*dy<=(w.speed*dt*.22)^2 then
+        if beacon.near and w.cargo<w.capacity and dx*dx+dy*dy<=(w.speed*dt*.22)^2 then
             beacon.scan=math.min(w.scan_time,(beacon.scan or 0)+dt)
             if beacon.scan>=w.scan_time then collect(w,beacon) end
         else

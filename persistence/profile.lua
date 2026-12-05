@@ -21,12 +21,16 @@ end
 function M.survey_enabled(p)
     return p.survey_owned == true and p.survey_active == true
 end
+function M.cargo_rig(p)
+    return p.eridan_signal_done == true and p.eridan_thermal_done == true and p.cargo_rig == true
+end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,
         eridan_thermal_done = p.eridan_signal_done == true and p.eridan_thermal_done == true,
+        cargo_rig = M.cargo_rig(p),
         survey_owned = p.survey_owned == true, survey_active = M.survey_enabled(p),
         active = type(p.active)=="string" and #p.active<=8192 and p.active or nil }
 end
@@ -58,6 +62,13 @@ function M.select_survey(p, active)
     end
     candidate.survey_active = active
     return candidate, bought
+end
+function M.select_cargo_rig(p, active)
+    if type(active) ~= "boolean" or p.active then return nil, "active" end
+    if active and not (p.eridan_signal_done == true and p.eridan_thermal_done == true) then return nil, "contract" end
+    local candidate = M.copy(p)
+    candidate.cargo_rig = active
+    return candidate
 end
 function M.migrate(p)
     if M.valid(p) then return p end

@@ -581,3 +581,43 @@ do
     assert(banked.eridan_thermal_done and banked.credits==p.credits and contracts.payout(banked,clean)==0)
     sys=old_sys
 end
+
+do
+    local genesis=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local pilot=profile.new(75556465)
+    pilot.expeditions=1
+    pilot.credits=121
+    local catalog=genesis.catalog(pilot.seed)
+    local forest=catalog[1].planets[4]
+    local seed=genesis.expedition_seed(pilot.seed,forest,pilot.expeditions)
+    local none,reason=profile.select_cargo_rig(pilot,true)
+    assert(not none and reason=="contract")
+    local original=e.new(seed,forest,nil,true)
+    local legacy=assert(checkpoint.capture(original,pilot.expeditions))
+    pilot.eridan_signal_done=true
+    pilot.eridan_thermal_done=true
+    pilot.survey_owned=true
+    pilot.survey_active=true
+    assert(checkpoint.restore(legacy,pilot,catalog))
+    local carrier=assert(profile.select_cargo_rig(pilot,true))
+    assert(profile.cargo_rig(carrier) and profile.survey_enabled(carrier) and carrier.credits==121)
+    local enhanced=e.new(seed,forest,nil,true,false,true)
+    assert(original.capacity==8 and enhanced.capacity==10 and math.abs(enhanced.speed-original.speed*.88)<1e-8)
+    assert(enhanced.extract_time==original.extract_time and enhanced.module==original.module)
+    for i=1,10 do
+        original.player.x,original.player.y=original.resources[i].x,original.resources[i].y
+        enhanced.player.x,enhanced.player.y=enhanced.resources[i].x,enhanced.resources[i].y
+        e.step(original,1/30)
+        e.step(enhanced,1/30)
+    end
+    assert(original.cargo==8 and enhanced.cargo==10 and enhanced.value>original.value)
+    local data=assert(checkpoint.capture(enhanced,carrier.expeditions))
+    local resumed=assert(checkpoint.restore(data,carrier,catalog))
+    assert(resumed.cargo_rig and resumed.capacity==10 and resumed.cargo==10 and resumed.value==enhanced.value)
+    assert(not checkpoint.restore(data,pilot,catalog) and not checkpoint.restore(legacy,carrier,catalog))
+    carrier.active="active sortie"
+    assert(not profile.select_cargo_rig(carrier,false))
+    carrier.active=nil
+    assert(not profile.cargo_rig(assert(profile.select_cargo_rig(carrier,false))))
+end
