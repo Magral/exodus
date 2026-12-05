@@ -1352,7 +1352,7 @@ settle=function(self)
     text(self,640,440,(extracted and "Доставлено ресурсов: " or "Потеряно ресурсов: ")..w.cargo,1.1)
     local payout=text(self,640,390,extracted and "Кредиты за доставку: "..reward or "Кредиты на борту: "..self.profile.credits,1.1)
     if w.contract==contracts.thermal then
-        text(self,640,351,bonus>0 and ("Термослед завершён  ·  Добыча: "..base_reward.."  ·  Бонус: +"..bonus)
+        text(self,640,351,bonus>0 and ("Термослед: +"..bonus.." кр.")
             or "Термослед не завершён: бонус не начислен.",.72,bonus>0 and GREEN or MUTED)
     elseif w.contract then
         text(self,640,351,bonus>0 and ("Добыча: "..base_reward.."  ·  Контракт: +"..bonus.."  ·  Фокус открыт")
