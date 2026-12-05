@@ -489,3 +489,40 @@ do
     assert(storage.load().eridan_signal_done and storage.load().credits==56)
     sys=old_sys
 end
+
+do
+    local g=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local anomaly=require "world.ice_anomaly"
+    local p=profile.new(75556465)
+    p.expeditions=3
+    p.eridan_signal_done=true
+    local catalog=g.catalog(p.seed)
+    local ice=catalog[1].planets[2]
+    local seed=g.expedition_seed(p.seed,ice,p.expeditions)
+    local old=e.new(seed,ice)
+    local legacy=assert(checkpoint.restore(checkpoint.capture(old,p.expeditions),p,catalog))
+    assert(not legacy.anomaly)
+    local w=e.new(seed,ice,nil,false,true)
+    assert(w.anomaly and w.beacon.x==old.beacon.x and w.beacon.y==old.beacon.y)
+    assert(not require("world.sector_navigation").blocked(w.ice_shelves,w.anomaly.x,w.anomaly.y,7))
+    w.player.x,w.player.y=w.anomaly.x,w.anomaly.y
+    local sample=w.anomaly
+    w.time=anomaly.warning-1/60
+    local initial_shield=w.player.shield
+    e.step(w,1/30)
+    assert(w.player.shield==initial_shield-24 and not sample.taken)
+    e.step(w,1/30)
+    assert(w.player.shield==initial_shield-24 and not sample.taken)
+    w.time=anomaly.recovery+1/60
+    e.step(w,1/30)
+    assert(sample.taken and w.value>=sample.value)
+    local captured=checkpoint.capture(w,p.expeditions)
+    local resumed=assert(checkpoint.restore(captured,p,catalog))
+    assert(resumed.anomaly.taken and resumed.value==w.value and resumed.time==w.time)
+    p.eridan_signal_done=false
+    assert(not checkpoint.restore(captured,p,catalog))
+    assert(e.reward(w)==0)
+    w.outcome="extracted"
+    assert(e.reward(w)==w.value)
+end

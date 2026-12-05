@@ -4,6 +4,7 @@ local navigation = require "world.sector_navigation"
 local loadout = require "world.loadout"
 local ruins = require "world.ruins"
 local frozen_station = require "world.frozen_station"
+local ice_anomaly = require "world.ice_anomaly"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5, extract_radius = 44 }
 local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
@@ -33,7 +34,7 @@ end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey)
+function M.new(seed,planet,module,survey,anomaly_enabled)
     local rng = random.new(seed)
     local speed,extract_time=M.flight_conditions(planet)
     survey=survey==true
@@ -93,6 +94,10 @@ function M.new(seed,planet,module,survey)
             y=M.ship_y+(beacon:integer(0,1)==0 and -122 or 122),
             value=14,kind=2,story="beacon"}
         w.resources[#w.resources+1]=w.beacon
+        if anomaly_enabled==true and planet.id==ice_anomaly.planet then
+            w.anomaly=ice_anomaly.new(seed,M.ship_y)
+            w.resources[#w.resources+1]=w.anomaly
+        end
     end
     return w
 end
@@ -172,7 +177,7 @@ end
 function M.step(w, dt)
     if w.outcome then return end
     local p = w.player
-    local previous_x,previous_y=p.x,p.y
+    local previous_x,previous_y,previous_time=p.x,p.y,w.time
     w.time = w.time+dt
     w.threat = clamp(w.time/150 + w.cargo*.045,0,1)
     if w.shot and w.time>=w.shot.until_time then w.shot=nil end
@@ -186,6 +191,15 @@ function M.step(w, dt)
     for _,r in ipairs(w.resources) do
         if not r.story and not r.taken and w.cargo < M.capacity and dist2(p,r) <= 23^2 then
             collect(w,r)
+        end
+    end
+    local anomaly=w.anomaly
+    if anomaly and not anomaly.taken then
+        local d=dist2(p,anomaly)
+        if d<=ice_anomaly.radius^2 and ice_anomaly.crossed_pulse(previous_time,w.time) then
+            hurt(p,24)
+        elseif d<=ice_anomaly.pickup^2 and w.cargo<M.capacity and ice_anomaly.phase(w.time)=="recover" then
+            collect(w,anomaly)
         end
     end
     local beacon=w.beacon
@@ -271,7 +285,7 @@ function M.inventory(w)
     local rows, by_kind = {}, {}
     for _,r in ipairs(w.resources) do
         if r.taken then
-            local kind=r.story and 4 or r.kind
+            local kind=r.story=="ice_anomaly" and 7 or (r.story and 4 or r.kind)
             local row=by_kind[kind]
             if not row then row={kind=kind,count=0,value=0}; by_kind[kind]=row; rows[#rows+1]=row end
             row.count,row.value=row.count+1,row.value+r.value
