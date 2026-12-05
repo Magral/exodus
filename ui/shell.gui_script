@@ -901,7 +901,7 @@ draw_world=function(self)
             gui.set_scale(ring,vmath.vector3(math.abs(wx-x)/ice_anomaly.radius,
                 math.abs(sy-ny)/(2*ice_anomaly.radius),1))
             local label=text(self,0,0,"Разлом",.59,color(.54,.91,1))
-            place(label,x,y,scale,0,29)
+            place(label,x,y,scale*.66,0,43)
             self.anomaly_nodes={ring=ring,label=label,taken=r.taken==true}
             probe(self,"ANOMALY POSITION x=%d y=%d",r.x,r.y)
         end
@@ -957,6 +957,7 @@ draw_world=function(self)
     create_hud(self)
     local hint=self.world.ice_shelves and "Радар: ромбы — жилы · пятна — провалы · жёлтый — маяк" or "Удерживайте и ведите палец"
     if is_station then hint="Радар: ромбы — жилы · жёлтый — маяк · голубой — станция" end
+    if self.world.anomaly then hint="Радар: ромбы — жилы · жёлтый — маяк · сиреневый круг — разлом" end
     local hint_node=text(self,555,80,hint,.57,MUTED)
     if anchor then
         self.hud.ruin_caption=button(self,640,80,254,is_station and "Войти на станцию" or "Войти в руины",function()
