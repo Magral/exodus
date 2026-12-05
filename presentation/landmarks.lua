@@ -188,6 +188,82 @@ function M.arch(paint,ellipse,x,y,rng)
     end
 end
 
+-- Large back-wall forms, drawn behind the pool, trail and foreground flora.
+-- Each face shares one fracture layout and one direction of light.
+function M.escarpment(paint,ellipse,x,y,rng,clear,checkpoint)
+    local bank=min(y-39,91)
+    local ridge=x+rng:integer(-16,17)
+    local clusters=rng:integer(7,9)
+    -- Behind the separated faces, one continuous receding mass makes their
+    -- feet read as part of the same ravine rather than standing monoliths.
+    local sky,foot={},{}
+    local span=clusters*15
+    for i=0,10 do
+        local sx=ridge-span+i*span*.20
+        sky[#sky+1]={sx,bank-45-sin(i*1.73)*8-sin(i*.54+x*.06)*13}
+        foot[#foot+1]={sx,bank-12+sin(i*1.27)*5}
+    end
+    local silhouette={}
+    for i=1,#sky do silhouette[#silhouette+1]=sky[i] end
+    for i=#foot,1,-1 do silhouette[#silhouette+1]=foot[i] end
+    poly(paint,silhouette,57,79,80,.79,bank+x)
+    for i=1,#sky-1 do
+        local a,b=sky[i],sky[i+1]
+        local ca,cb=foot[i],foot[i+1]
+        poly(paint,{{a[1],a[2]},{b[1],b[2]},{cb[1]-7,cb[2]},{ca[1]+4,ca[2]}},
+            52+i%3*12,74+i%3*9,77+i%3*7,.46,bank+x+i*3)
+    end
+    checkpoint()
+    for i=1,clusters do
+        if i%2==1 then checkpoint() end
+        local xx=ridge+(i-(clusters+1)*.5)*29+rng:integer(-5,5)
+        local yy=bank+rng:integer(-12,10)
+        local width,height=rng:integer(28,49),rng:integer(34,59)
+        local salt=rng:integer(1,11111)
+        -- The opening is slightly offset: the lower waterfall stays readable.
+        if math.abs(xx-(x-29))>26 and clear(xx,yy-5,width*.58) then
+            local lx,rx=xx-width*.58,xx+width*.53
+            local shoulder=xx+rng:integer(-10,6)
+            local top=yy-height
+            local notch=top+rng:integer(4,11)
+            local foot=yy+rng:integer(4,9)
+            local left={{lx-6,yy-2},{lx-3,top+14},{shoulder-5,top},{shoulder,notch},
+                {shoulder+3,yy-8},{shoulder-8,foot},{lx,foot-2}}
+            local right={{shoulder,notch},{shoulder+11,top+4},{rx-4,top+20},{rx,yy-15},
+                {rx+3,yy-3},{shoulder+16,foot+1},{shoulder-8,foot},{shoulder+3,yy-8}}
+            poly(paint,left,73,86,87,1,salt)
+            poly(paint,right,39,55,61,1,salt+5)
+            poly(paint,{{lx-3,top+14},{shoulder-5,top},{shoulder,notch},
+                {shoulder-8,top+7},{lx+1,top+17}},116,126,118,.77,salt+11)
+            poly(paint,{{shoulder+11,top+4},{rx-4,top+20},{rx-3,top+25},
+                {shoulder+10,top+9},{shoulder,notch}},81,97,96,.86,salt+13)
+            for k=1,3 do
+                local cy=top+height*(.35+k*.15)
+                local a=lx+4+(salt+k*7)%7
+                local bx=shoulder-6+k*2
+                poly(paint,{{a,cy},{bx,cy-5},{shoulder+1,cy-4},{bx-2,cy-1},{a+3,cy+3}},
+                    35,48,53,.58,salt+k*17)
+                poly(paint,{{shoulder+4,cy-3},{rx-5,cy+2},{rx-6,cy+4},{shoulder+6,cy-.5}},
+                    23,36,43,.48)
+            end
+            -- Veins and mineral streaks run down the fracture, not across the path.
+            for k=1,5 do
+                local fx=lx+(shoulder-lx)*(.24+k*.10)
+                local cy=top+13+(salt+k*13)%14
+                poly(paint,{{fx,cy},{fx+1,cy-2},{fx+3,cy+16},{fx+1,cy+27}},
+                    137,142,125,.34,salt+k*9)
+            end
+            ellipse(lx+8,foot-5,width*.32,7,56,81,56,.56)
+            ellipse(shoulder+11,foot+1,width*.62,8,21,34,32,.67)
+            ellipse(xx-7,foot+2,width*.76,11,101,132,137,.32)
+        end
+    end
+    for i=1,4 do
+        local xx=ridge-96+(i-1)*63
+        ellipse(xx,bank-5+(i%2)*7,48,16,104,138,143,.17)
+    end
+end
+
 function M.basin(paint,ellipse,x,y,rng,checkpoint)
     checkpoint=checkpoint or function() end
     local salt=rng:integer(1,1999)
