@@ -316,8 +316,14 @@ grep -Eq "$pickup_pattern" "$log" || report_error "The first resource was not co
 # The terrain, not the HUD, extends beyond the old left boundary at x=80.
 grep -Eq 'EXODUS TOUCH FIELD WIDTH 1[3-4][0-9][0-9]$' "$log" ||
     report_error "The 20:9 expedition did not widen the field"
+edge_count=$(grep -Fc 'EXODUS TOUCH BEGIN x=' "$log" || true)
 tap 54 355
-wait_log "BEGIN x=54."
+wait_log "BEGIN x=" "$((edge_count+1))"
+# Emulator cutout insets shift the physical-to-logical origin. Use the x
+# from this actual touch rather than assuming a zero-inset screen.
+edge_x=$(sed -n 's/.*EXODUS TOUCH BEGIN x=\([-0-9.]*\) y=.*/\1/p' "$log" | tail -1)
+awk -v x="$edge_x" 'BEGIN { exit !(x != "" && x+0 < 80) }' ||
+    report_error "The extra left strip did not receive the touch"
 adb exec-out screencap -p > "$reports/$phase-pickup.png"
 tap 1108 80
 wait_log "CHECKPOINT cargo=1 x="
