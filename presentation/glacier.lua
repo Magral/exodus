@@ -18,8 +18,12 @@ function M.rasterize(world,width,height,checkpoint)
             run=rng:integer(54,128), bend=rng:float(-.58,.58), width=rng:integer(3,8), phase=rng:float(0,6)}
     end
     local shelves={}
+    local stratification=rng:fork("eridan.ice.shelf.material")
     for _,s in ipairs(world.ice_shelves or {}) do
-        shelves[#shelves+1]={x=s.x*width/1120,y=height-s.y*height/510,r=s.r*width/1120}
+        local r=s.r*width/1120
+        local angle=stratification:float(-.63,.63)
+        shelves[#shelves+1]={x=s.x*width/1120,y=height-s.y*height/510,r=r,rr=r*r,inv=1/r,
+            ix=cos(angle),iy=sin(angle),band=stratification:float(0,6)}
     end
     local veins={}
     for _,resource in ipairs(world.resources or {}) do
@@ -63,12 +67,31 @@ function M.rasterize(world,width,height,checkpoint)
             for _,s in ipairs(shelves) do
                 local dx,dy=x-s.x,y-s.y
                 local d=dx*dx+dy*dy
-                if d<s.r*s.r then
-                    local hard=unit(1.38-d/(s.r*s.r))
-                    local glint=unit(.64-(dx+dy)/(s.r*2))*40+shade*.45
-                    r,g,b=mix(r,43+glint,hard),mix(g,108+glint,hard),mix(b,151+glint,hard)
-                elseif d<(s.r+2)^2 then
-                    r,g,b=r+28,g+31,b+29
+                if d<s.rr then
+                    -- The fall-off exactly follows the physical disc. Only
+                    -- the material within it changes to angular blue ice.
+                    local u=(dx*s.ix-dy*s.iy)*s.inv
+                    local v=(dx*s.iy+dy*s.ix)*s.inv
+                    local radial=d/s.rr
+                    local welt=unit((radial-.73)*4.8)
+                    local bevel=unit(1.15-(u+v)*.68)
+                    local facet=u+v*.78>-.28 and (u-v*.55>0 and .73 or .91) or 1.14
+                    local ribs=sin(v*22+u*5+s.band)*(.35+abs(u)*.46)
+                    local fissure=unit(1-abs(u+.21+sin(v*5+s.band)*.11)*19) * (1-welt)
+                    local relief=facet*(31+bevel*37)+ribs*19+shade*.32
+                    local blue=110+relief-fissure*45
+                    local ice_r=29+relief*.76-fissure*25
+                    local ice_g=76+relief-fissure*39
+                    local edge=welt*(.58+.42*bevel)
+                    local hard=unit((1-radial)*9)
+                    r=mix(r,ice_r,hard)+edge*29
+                    g=mix(g,ice_g,hard)+edge*32
+                    b=mix(b,blue,hard)+edge*34
+                elseif d<(s.r+3)^2 then
+                    -- A narrow decorative contact shadow is not a collider.
+                    local border=(s.r+3)^2
+                    local shadow=unit((border-d)/(border-s.rr))*.44*unit((dx+dy)*s.inv*.33+.45)
+                    r,g,b=r*(1-shadow*.50),g*(1-shadow*.36),b*(1-shadow*.26)
                 end
             end
             for _,vein in ipairs(veins) do
@@ -88,8 +111,17 @@ function M.rasterize(world,width,height,checkpoint)
                 if inward then
                     local metal=98+unit((5-dy)/15)*41+shade*.31
                     r,g,b=metal*.58,metal*.85,metal*.98
-                    if dy<-8+sin(dx*.10)*1.7 then r,g,b=r+26,g+23,b+19 end
-                    if dy>1 and sweep<7 then r,g,b=28,75,91 end
+                    local top=dy<-4
+                    if top then
+                        local groove=(dy+dx*.38)%4.8
+                        if groove<.59 then r,g,b=r*.72,g*.78,b*.81 end
+                        if flank<6 and dy<-7 then r,g,b=104,160,169 end
+                        if dy<-10+sin(dx*.10)*1.7 then r,g,b=r+26,g+23,b+19 end
+                    end
+                    if dy>1 and sweep<8 then
+                        r,g,b=23,53,64
+                        if sweep>5.7 or dy<2.8 then r,g,b=70,156,170 end
+                    end
                     if dy>=-3 and dy<=-1 and flank>11 and flank<16 then r,g,b=92,214,224 end
                     if dy>5 or flank>20+dy*.25 then r,g,b=r*.66,g*.75,b*.81 end
                 elseif abs(dx+dy*.36)<27 and dy>2 and dy<17 then
