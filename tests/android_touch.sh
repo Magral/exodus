@@ -654,7 +654,7 @@ tap 207 265
 wait_log "SURVEY LAB owned=true active=true credits=$reduced"
 tap 1000 125
 wait_log "SPECIALIZATION VIEW id=Штатный scout=true cargo=false"
-tap 396 319
+tap 278 319
 wait_log "SPECIALIZATION SELECT id=scout credits=$reduced"
 wait_log "SPECIALIZATION VIEW id=Следопыт scout=true cargo=false"
 sleep .35

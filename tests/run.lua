@@ -642,6 +642,23 @@ do
     assert(not checkpoint.restore(light_save,scout,catalog))
     local switched=assert(profile.select_specialization(scout,"cargo"))
     assert(profile.cargo_rig(switched) and not profile.scout_rig(switched))
+    assert(not profile.select_specialization(switched,"guard"))
+    switched.guardian_core_logged=true
+    local armored=assert(profile.select_specialization(switched,"guard"))
+    assert(profile.guard_rig(armored) and not profile.cargo_rig(armored) and not profile.scout_rig(armored))
+    assert(armored.credits==121 and profile.survey_enabled(armored))
+    local heavy=e.new(seed,forest,nil,true,false,false,false,false,true)
+    assert(heavy.capacity==5 and heavy.shield_limit==75 and heavy.player.shield==75)
+    assert(heavy.speed==original.speed and heavy.extract_time==original.extract_time and heavy.module==original.module)
+    heavy.player.shield=68
+    local armor_save=assert(checkpoint.capture(heavy,armored.expeditions))
+    local armor_restore=assert(checkpoint.restore(armor_save,armored,catalog))
+    assert(armor_restore.guard_rig and armor_restore.player.shield==68 and armor_restore.capacity==5)
+    assert(not checkpoint.restore(armor_save,switched,catalog) and not checkpoint.restore(legacy,armored,catalog))
+    armor_save.player[4]=76
+    assert(not checkpoint.restore(armor_save,armored,catalog))
+    local back=assert(profile.select_specialization(armored,"standard"))
+    assert(not profile.guard_rig(back) and checkpoint.restore(legacy,back,catalog))
 
 end
 
