@@ -181,14 +181,6 @@ function M.rasterize(w, checkpoint)
     local function ellipse(x,y,rx,ry,r,g,b,alpha)
         shade_ellipse(pixels,x,y,rx,ry,r,g,b,alpha)
     end
-    checkpoint()
-    landmarks.escarpment(paint,ellipse,basin_x,basin_y,scene_rng:fork("distant-escarpment.v1"),
-        function(x,y,r) return clear_ground(w,x,y,r) end,checkpoint)
-    checkpoint()
-    local water=landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
-    checkpoint()
-    -- Give the ruin its own visual stream; changing masonry does not move water.
-    if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng:fork("masonry")) end
     local samples={}
     for i=1,3 do
         local n=rng:integer(1,2147483646)
@@ -200,6 +192,37 @@ function M.rasterize(w, checkpoint)
         checkpoint()
         samples["rosette"..i]=understory.rasterize(n,i==3)
     end
+    -- Two distant canopy layers extend behind the existing cliffs. The
+    -- apparent tree line is irregular, with clear gaps at the route and POIs.
+    -- Reuse the current tree samples and keep this stream separate from props.
+    local distant=rng:fork("eridan.ravine.canopy.v1")
+    for band=1,2 do
+        checkpoint()
+        for cell=0,30 do
+            local x=cell*19+distant:integer(-9,9)
+            local sway=sin(x*.024+seed%9)*9+sin(x*.055+.7)*4
+            local y=floor((band==1 and 54 or 82)+sway+distant:integer(-9,9))
+            local size=band==1 and distant:integer(25,42) or distant:integer(30,53)
+            if x>=0 and x<M.width and trail_y[x]-y>24 and
+                not frames_landmark(x,y,size) and clear_ground(w,x,y,size*.82) then
+                local variant=distant:integer(1,3)
+                local tint=(band==1 and .45 or .65)+distant:float(0,.15)
+                local depth=band==1 and .08 or .29
+                local light=unit(1-abs(x*.64+y-232)/85)*(band==1 and .22 or .48)
+                ellipse(x,y,size*.43,size*.13,20,37,30,band==1 and .18 or .32)
+                stamp(pixels,samples["tree"..variant],tall_tree.size,tall_tree.size,
+                    x,y,size,tint,cell%2==0,depth,light)
+            end
+        end
+    end
+    checkpoint()
+    landmarks.escarpment(paint,ellipse,basin_x,basin_y,scene_rng:fork("distant-escarpment.v1"),
+        function(x,y,r) return clear_ground(w,x,y,r) end,checkpoint)
+    checkpoint()
+    local water=landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
+    checkpoint()
+    -- Give the ruin its own visual stream; changing masonry does not move water.
+    if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng:fork("masonry")) end
     local props={}
     for i=1,372 do
         local x,y=rng:integer(5,M.width-5),rng:integer(2,M.height-2)
