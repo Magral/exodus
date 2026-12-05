@@ -213,31 +213,43 @@ draw_lab=function(self)
 end
 draw_specialization=function(self)
     frame(self,"СПЕЦИАЛИЗАЦИЯ")
-    local active=profile.cargo_rig(self.profile)
-    local unlocked=self.profile.eridan_signal_done==true and self.profile.eridan_thermal_done==true
-    rect(self,640,399,780,360,color(.075,.13,.17))
-    rect(self,640,578,780,2,color(.28,.65,.65))
-    text(self,640,528,"ЭКСПЕДИТОР",1.24,WHITE)
-    text(self,640,480,"10 мест для груза вместо 8",.93,GREEN)
-    text(self,640,439,"Скорость скафандра на 12% ниже",.93,AMBER)
-    text(self,640,392,"Сканер и боевой модуль не меняются.",.74,MUTED)
-    text(self,640,346,unlocked and (active and "Установлен комплект экспедитора" or "Установлен штатный комплект")
-        or "Откроется после завершения «Термоследа».",.76,WHITE)
-    local notice=text(self,640,307,"Менять комплект можно бесплатно между вылазками.",.65,MUTED)
-    if unlocked then
-        button(self,640,260,402,active and "Вернуть штатный комплект" or "Установить комплект",function()
-            local candidate=profile.select_cargo_rig(self.profile,not active)
-            if not candidate or not storage.save(candidate,true) then
-                gui.set_text(notice,"Не удалось сохранить выбор комплекта.")
-                return
-            end
-            self.profile=candidate
-            probe(self,"SPECIALIZATION SELECT cargo_rig=%s credits=%d",tostring(profile.cargo_rig(candidate)),candidate.credits)
-            draw_specialization(self)
-        end)
+    local cargo,scout=profile.cargo_rig(self.profile),profile.scout_rig(self.profile)
+    local signal=self.profile.eridan_signal_done==true
+    local thermal=signal and self.profile.eridan_thermal_done==true
+    local title=cargo and "Экспедитор" or scout and "Следопыт" or "Штатный"
+    text(self,640,567,"Текущий комплект: "..title,.92,GREEN)
+    local notice=text(self,640,203,"Бесплатная смена между вылазками · сканер и оружие сохраняются",.73,MUTED)
+    local function choose(id)
+        local candidate=profile.select_specialization(self.profile,id)
+        if not candidate or not storage.save(candidate,true) then
+            gui.set_text(notice,"Не удалось сохранить выбор комплекта.")
+            return
+        end
+        self.profile=candidate
+        probe(self,"SPECIALIZATION SELECT id=%s credits=%d",id,candidate.credits)
+        draw_specialization(self)
     end
-    button(self,640,145,300,"В лабораторию",function() draw_lab(self) end)
-    probe(self,"SPECIALIZATION VIEW unlocked=%s cargo_rig=%s",tostring(unlocked),tostring(active))
+    local function card(x,name,speed,cargo_text,open,active,requirement,id)
+        rect(self,x,399,451,280,active and color(.099,.21,.23) or color(.075,.13,.17))
+        rect(self,x,537,451,2,active and GREEN or color(.28,.65,.65))
+        text(self,x,490,name,1.10,WHITE)
+        text(self,x,442,speed,.86,id=="scout" and GREEN or AMBER)
+        text(self,x,405,cargo_text,.86,id=="cargo" and GREEN or AMBER)
+        if active then
+            text(self,x,319,"УСТАНОВЛЕН",.79,GREEN)
+        elseif open then
+            button(self,x,319,298,"Установить комплект",function() choose(id) end)
+        else
+            text(self,x,319,requirement,.69,MUTED)
+        end
+    end
+    card(396,"СЛЕДОПЫТ","Скорость +15%","6 мест вместо 8",signal,scout,"После «Сверки сигнала»","scout")
+    card(884,"ЭКСПЕДИТОР","Скорость ниже на 12%","10 мест вместо 8",thermal,cargo,"После «Термоследа»","cargo")
+    if cargo or scout then
+        button(self,822,125,351,"Вернуть штатный комплект",function() choose("standard") end)
+    end
+    button(self,458,125,300,"В лабораторию",function() draw_lab(self) end)
+    probe(self,"SPECIALIZATION VIEW id=%s scout=%s cargo=%s",title,tostring(signal),tostring(thermal))
 end
 local function scan_row(self,x,y,w,label,selected,fn)
     local fill=selected and color(.13,.31,.38) or color(.065,.13,.18)
@@ -301,12 +313,12 @@ map=function(self,selected)
     text(self,965,371,string.format("Давление: %.2f атм",planet.pressure),.78)
     text(self,965,331,"Сид планеты: "..planet.seed,.70,color(.55,.72,.76))
     local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
-    local rig=profile.cargo_rig(self.profile)
-    if planet.landable and (not planet.starter or rig) then
-        local speed,delay=expedition.flight_conditions(planet,rig)
+    local rig,scout=profile.cargo_rig(self.profile),profile.scout_rig(self.profile)
+    if planet.landable and (not planet.starter or rig or scout) then
+        local speed,delay=expedition.flight_conditions(planet,rig,scout)
         if profile.survey_enabled(self.profile) then delay=delay*expedition.survey_extract_factor end
         status=string.format("Скорость: %d%%  ·  Груз: %d мест  ·  Стыковка: %.1f с",
-            math.floor(speed/148*100+.5),expedition.capacity+(rig and expedition.cargo_rig_slots or 0),delay)
+            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout),delay)
     end
     self.notice=text(self,875,272,status,.68,color(.64,.79,.80))
     if planet.landable then
@@ -1417,7 +1429,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet))
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
@@ -1448,7 +1460,10 @@ local function load_sector(self)
     draw_world(self)
     probe(self,"LANDED seed=%d planet=%s biome=%s",self.world.seed,self.world.planet.id,self.world.planet.biome)
     probe(self,"MODULE ACTIVE id=%s",self.world.module)
-    if self.world.cargo_rig then probe(self,"SPECIALIZATION FLIGHT slots=%d speed=%.2f",self.world.capacity,self.world.speed) end
+    if self.world.cargo_rig or self.world.scout_rig then
+        probe(self,"SPECIALIZATION FLIGHT id=%s slots=%d speed=%.2f",
+            self.world.scout_rig and "scout" or "cargo",self.world.capacity,self.world.speed)
+    end
     if self.world.survey then probe(self,"SURVEY FLIGHT scan=%.2f extraction=%.2f",self.world.scan_time,self.world.extract_time) end
     if self.world.contract then probe(self,"CONTRACT ACTIVE %s",self.world.contract) end
     if self.restored then

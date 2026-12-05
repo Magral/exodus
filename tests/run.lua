@@ -591,16 +591,19 @@ do
     local catalog=genesis.catalog(pilot.seed)
     local forest=catalog[1].planets[4]
     local seed=genesis.expedition_seed(pilot.seed,forest,pilot.expeditions)
-    local none,reason=profile.select_cargo_rig(pilot,true)
+    local none,reason=profile.select_specialization(pilot,"cargo")
     assert(not none and reason=="contract")
+    assert(not profile.select_specialization(pilot,"scout"))
     local original=e.new(seed,forest,nil,true)
     local legacy=assert(checkpoint.capture(original,pilot.expeditions))
     pilot.eridan_signal_done=true
+    assert(profile.scout_rig(assert(profile.select_specialization(pilot,"scout"))))
+    assert(not profile.select_specialization(pilot,"cargo"))
     pilot.eridan_thermal_done=true
     pilot.survey_owned=true
     pilot.survey_active=true
     assert(checkpoint.restore(legacy,pilot,catalog))
-    local carrier=assert(profile.select_cargo_rig(pilot,true))
+    local carrier=assert(profile.select_specialization(pilot,"cargo"))
     assert(profile.cargo_rig(carrier) and profile.survey_enabled(carrier) and carrier.credits==121)
     local enhanced=e.new(seed,forest,nil,true,false,true)
     assert(original.capacity==8 and enhanced.capacity==10 and math.abs(enhanced.speed-original.speed*.88)<1e-8)
@@ -617,9 +620,29 @@ do
     assert(resumed.cargo_rig and resumed.capacity==10 and resumed.cargo==10 and resumed.value==enhanced.value)
     assert(not checkpoint.restore(data,pilot,catalog) and not checkpoint.restore(legacy,carrier,catalog))
     carrier.active="active sortie"
-    assert(not profile.select_cargo_rig(carrier,false))
+    assert(not profile.select_specialization(carrier,"standard"))
     carrier.active=nil
-    assert(not profile.cargo_rig(assert(profile.select_cargo_rig(carrier,false))))
+    assert(not profile.cargo_rig(assert(profile.select_specialization(carrier,"standard"))))
+    local scout=assert(profile.select_specialization(carrier,"scout"))
+    assert(profile.scout_rig(scout) and not profile.cargo_rig(scout))
+    assert(scout.credits==121 and profile.survey_enabled(scout))
+    local light=e.new(seed,forest,nil,true,false,false,false,true)
+    assert(light.capacity==6 and math.abs(light.speed-original.speed*1.15)<1e-8)
+    assert(light.extract_time==original.extract_time and light.module==original.module)
+    for i=1,7 do
+        light.player.x,light.player.y=light.resources[i].x,light.resources[i].y
+        e.step(light,1/30)
+    end
+    assert(light.cargo==6 and not light.resources[7].taken)
+    local light_save=assert(checkpoint.capture(light,scout.expeditions))
+    local restored=assert(checkpoint.restore(light_save,scout,catalog))
+    assert(restored.scout_rig and restored.capacity==6 and restored.cargo==6)
+    assert(not checkpoint.restore(light_save,pilot,catalog))
+    light_save.scout_rig=nil
+    assert(not checkpoint.restore(light_save,scout,catalog))
+    local switched=assert(profile.select_specialization(scout,"cargo"))
+    assert(profile.cargo_rig(switched) and not profile.scout_rig(switched))
+
 end
 
 do
