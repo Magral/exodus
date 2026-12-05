@@ -150,6 +150,9 @@ function M.rasterize(w, checkpoint)
         shade_ellipse(pixels,x,y,rx,ry,r,g,b,alpha)
     end
     checkpoint()
+    landmarks.escarpment(paint,ellipse,basin_x,basin_y,scene_rng:fork("distant-escarpment.v1"),
+        function(x,y,r) return clear_ground(w,x,y,r) end,checkpoint)
+    checkpoint()
     local water=landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
     checkpoint()
     -- Give the ruin its own visual stream; changing masonry does not move water.
