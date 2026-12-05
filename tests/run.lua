@@ -621,3 +621,70 @@ do
     carrier.active=nil
     assert(not profile.cargo_rig(assert(profile.select_cargo_rig(carrier,false))))
 end
+
+do
+    local e=require "world.expedition"
+    local g=require "world.forest_guardian"
+    local genesis=require "world.genesis"
+    local profile=require "persistence.profile"
+    local check=require "world.checkpoint"
+    local p=profile.new(62)
+    local catalog=genesis.catalog(p.seed)
+    local forest=assert(catalog[1].planets[4])
+    p.expeditions=1
+    local seed=genesis.expedition_seed(p.seed,forest,p.expeditions)
+    local old=e.new(seed,forest,"pulse")
+    local legacy=check.capture(old,1)
+    assert(not g.available(p,forest))
+    local unqualified=profile.copy(p)
+    p.eridan_signal_done,p.eridan_thermal_done=true,true
+    assert(g.available(p,forest) and not g.available(p,catalog[1].planets[2]))
+    local w=e.new(seed,forest,"pulse",false,false,false,true)
+    local foe=w.guardian
+    assert(foe and #w.resources==#old.resources+1 and not check.restore(check.capture(w,1),unqualified,catalog))
+    assert(not check.restore(legacy,p,catalog).guardian)
+    for _,other in ipairs(w.enemies) do other.hp=0 end
+    for _,r in ipairs(w.resources) do if not r.story then r.x,r.y=30,30 end end
+    w.player.x,w.player.y=foe.x,foe.y
+    foe.age=g.warning-.005
+    e.step(w,1/60)
+    assert(w.player.shield==32 and g.cue(foe)=="pulse" and foe.hp==g.hp)
+    e.step(w,1/60)
+    assert(w.player.shield==32,"same pulse applied twice")
+    -- First circle has an exterior safe lane; second pulse leaves its centre safe.
+    w.player.x=foe.x-105
+    for _=1,600 do
+        e.step(w,1/60)
+        if g.phase(foe)==2 then break end
+    end
+    assert(foe.hp==g.threshold and foe.age==0)
+    local restored=assert(check.restore(check.capture(w,1),p,catalog))
+    assert(restored.guardian.hp==g.threshold and restored.guardian.age==0)
+    w.player.x,w.player.y=foe.x-1,foe.y
+    foe.age=g.warning-.005
+    e.step(w,1/60)
+    assert(w.player.shield==32,"centre of second pulse must be safe")
+    w.player.x=foe.x-(g.inner+g.outer)/2
+    foe.age=g.warning-.005
+    e.step(w,1/60)
+    assert(w.player.shield==7,"annulus must hurt during second phase")
+    w.player.x=foe.x-105
+    for _=1,800 do
+        e.step(w,1/60)
+        if foe.hp==0 then break end
+    end
+    assert(foe.hp==0 and not foe.taken and w.value==0)
+    w.player.x,w.player.y=foe.x,foe.y
+    e.step(w,1/60)
+    e.step(w,1/60)
+    local data=assert(check.capture(w,1))
+    local resume=assert(check.restore(data,p,catalog))
+    assert(resume.cargo==1 and resume.value==32 and resume.guardian.taken and resume.guardian.hp==0)
+    assert(e.inventory(resume)[1].kind==8)
+    data.guardian[1]=1
+    assert(not check.restore(data,p,catalog),"reward with living guardian accepted")
+    w.player.x,w.player.y=w.ship.x,w.ship.y
+    for _=1,100 do e.step(w,1/60) end
+    assert(w.outcome=="extracted" and e.reward(w)==32)
+end
+print("EXODUS: forest guardian phases, checkpoint and extraction OK")

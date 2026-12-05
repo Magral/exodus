@@ -5,6 +5,7 @@ local loadout = require "world.loadout"
 local ruins = require "world.ruins"
 local frozen_station = require "world.frozen_station"
 local ice_anomaly = require "world.ice_anomaly"
+local guardian = require "world.forest_guardian"
 local M = { width = 1120, height = 510, capacity = 8, ship_x = 110, ship_y = 255, max_hp = 100, max_shield = 50, extract_seconds = 1.5, extract_radius = 44 }
 local FOREST_FAUNA = {
     stalker = { hp=36, speed=1.08, reach=30, charge=.43, aggro=185, leash=285, damage=8 },
@@ -37,7 +38,7 @@ end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig)
+function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled)
     local rng = random.new(seed)
     cargo_rig=cargo_rig==true
     local speed,extract_time=M.flight_conditions(planet,cargo_rig)
@@ -103,6 +104,10 @@ function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig)
             w.anomaly=ice_anomaly.new(seed,M.ship_y)
             w.resources[#w.resources+1]=w.anomaly
         end
+    end
+    if guardian_enabled==true and planet and planet.starter==true then
+        w.guardian=guardian.new(seed,M.ship_y)
+        w.resources[#w.resources+1]=w.guardian
     end
     return w
 end
@@ -222,6 +227,15 @@ function M.step(w, dt)
     p.cooldown = math.max(0,p.cooldown-dt)
     local kit=loadout.get(w.module)
     local nearest, best = nil, kit.range^2
+    local warden=w.guardian
+    if warden then
+        local d,struck=guardian.update(warden,p,dt)
+        if struck then hurt(p,guardian.phase(warden)==1 and 18 or 25) end
+        if d<best and guardian.cue(warden)=="open" then nearest,best=warden,d end
+        if warden.hp==0 and not warden.taken and w.cargo<w.capacity and d<=guardian.pickup^2 then
+            collect(w,warden)
+        end
+    end
     for _,e in ipairs(w.enemies) do
         if e.hp > 0 then
             local d=dist2(p,e)
@@ -261,7 +275,8 @@ function M.step(w, dt)
         -- Holding into a barrier is not aiming; release the stick and stop.
         local focused=kit.steady_bonus and not w.axis_x and p.x==previous_x and p.y==previous_y
         local damage=kit.damage+(focused and kit.steady_bonus or 0)+(counter and (kit.counter_bonus or 6) or 0)
-        nearest.hp=math.max(0,nearest.hp-damage)
+        if nearest==warden then guardian.damage(warden,damage)
+        else nearest.hp=math.max(0,nearest.hp-damage) end
         nearest.exposed=nil
         w.shot={x=nearest.x,y=nearest.y,counter=counter,focused=focused,until_time=w.time+M.impact_seconds}
         if kit.jump_range then
@@ -291,7 +306,7 @@ function M.inventory(w)
     local rows, by_kind = {}, {}
     for _,r in ipairs(w.resources) do
         if r.taken then
-            local kind=r.story=="ice_anomaly" and 7 or (r.story and 4 or r.kind)
+            local kind=r.story=="guardian_core" and 8 or r.story=="ice_anomaly" and 7 or (r.story and 4 or r.kind)
             local row=by_kind[kind]
             if not row then row={kind=kind,count=0,value=0}; by_kind[kind]=row; rows[#rows+1]=row end
             row.count,row.value=row.count+1,row.value+r.value
