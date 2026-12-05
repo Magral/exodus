@@ -41,6 +41,19 @@ end
 function M.clamp_installed(p)
     return p.clamp_built==true and p.clamp_installed==true
 end
+function M.membrane_ready(p)
+    return core_access(p) and p.echo_logged==true and p.membrane_ready==true
+end
+function M.membrane_installed(p)
+    return M.membrane_ready(p) and not M.clamp_installed(p) and p.membrane_installed==true
+end
+function M.bank_membrane(p,w)
+    local chamber=w.frozen_station and w.frozen_station.pressure
+    if w.outcome~="extracted" or not chamber or not chamber.taken
+        or p.echo_logged~=true or not core_access(p) or M.membrane_ready(p) then return false end
+    p.membrane_ready=true
+    return true
+end
 function M.bank_parts(p,w)
     if w.outcome~="extracted" then return 0 end
     local before=M.parts(p)
@@ -54,6 +67,7 @@ end
 function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
         parts = M.parts(p), clamp_built = p.clamp_built == true, clamp_installed = M.clamp_installed(p),
+        membrane_ready = M.membrane_ready(p), membrane_installed = M.membrane_installed(p),
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,
@@ -110,7 +124,16 @@ function M.select_clamp(p,install)
         candidate.clamp_built=true
     end
     candidate.clamp_installed=install
+    if install then candidate.membrane_installed=false end
     return candidate,built
+end
+function M.select_membrane(p,install)
+    if type(install)~="boolean" or p.active then return nil,"active" end
+    if not M.membrane_ready(p) then return nil,"membrane" end
+    local candidate=M.copy(p)
+    candidate.membrane_installed=install
+    if install then candidate.clamp_installed=false end
+    return candidate
 end
 function M.select_specialization(p, id)
     if p.active then return nil, "active" end

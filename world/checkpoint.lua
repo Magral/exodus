@@ -32,6 +32,7 @@ function M.capture(w,ordinal)
     if w.scout_rig then data.scout_rig=true end
     if w.guard_rig then data.guard_rig=true end
     if w.field_clamp then data.field_clamp=true end
+    if w.membrane then data.membrane=true end
     if w.anomaly then
         data.anomaly=true
         if w.anomaly_hit then data.anomaly_hit=true end
@@ -71,6 +72,9 @@ function M.restore(data,p,catalog)
     if data.field_clamp~=nil and data.field_clamp~=true then return end
     local field_clamp=profile.clamp_installed(p)
     if (data.field_clamp==true) ~= field_clamp then return end
+    if data.membrane~=nil and data.membrane~=true then return end
+    local membrane=profile.membrane_installed(p) and expedition.membrane_allowed(planet) or false
+    if (data.membrane==true) ~= membrane then return end
     local g=data.guardian
     if g~=nil and (not guardian.available(p,planet) or type(g)~="table"
         or not in_range(g[1],0,guardian.hp) or g[1]%1~=0
@@ -82,7 +86,7 @@ function M.restore(data,p,catalog)
     local station=data.frozen_station
     local pressure=type(station)=="table" and station.pressure~=nil
     if pressure and (p.echo_logged~=true or not ice_echo.available(p,planet)) then return end
-    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig,field_clamp,echo~=nil,pressure)
+    local w=expedition.new(data.seed,planet,data.module,survey,data.anomaly==true,cargo_rig,g~=nil,scout_rig,guard_rig,field_clamp,echo~=nil,pressure,membrane)
     if g then w.guardian.hp,w.guardian.age=g[1],g[2] end
     if echo then w.echo.hp,w.echo.age=echo[1],echo[2] end
     w.anomaly_hit=data.anomaly_hit

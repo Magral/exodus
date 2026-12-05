@@ -929,3 +929,45 @@ do
     data.frozen_station.pressure.step=2
     assert(not cp.restore(data,pilot,catalog))
 end
+
+do
+    local fs=require"world.frozen_station"
+    local g=require"world.genesis"
+    local cp=require"world.checkpoint"
+    local a=require"world.ice_anomaly"
+    local pilot=profile.new(62)
+    local catalog=g.catalog(pilot.seed)
+    local ice,forest=catalog[1].planets[2],catalog[1].planets[4]
+    pilot.eridan_signal_done,pilot.eridan_thermal_done,pilot.guardian_core_logged,pilot.echo_logged=true,true,true,true
+    pilot.expeditions,pilot.credits,pilot.clamp_built,pilot.clamp_installed=2,120,true,true
+    local seed=g.expedition_seed(pilot.seed,ice,pilot.expeditions)
+    local flight=e.new(seed,ice,nil,false,true,false,false,false,false,false,false,true)
+    local s=flight.frozen_station
+    s.room,s.powered,s.pressure.step="pressure",true,3
+    assert(fs.take_pressure(s,flight,8))
+    assert(not profile.select_membrane(pilot,true))
+    flight.outcome="abandoned"
+    assert(not profile.bank_membrane(pilot,flight) and not profile.membrane_ready(pilot))
+    flight.outcome="extracted"
+    assert(profile.bank_membrane(pilot,flight) and not profile.bank_membrane(pilot,flight))
+    local installed=assert(profile.select_membrane(pilot,true))
+    assert(profile.membrane_installed(installed) and not profile.clamp_installed(installed) and installed.credits==120)
+    assert(profile.clamp_installed(assert(profile.select_clamp(installed,true))))
+    assert(not profile.membrane_installed(assert(profile.select_clamp(installed,true))))
+    local protected=e.new(seed,ice,nil,false,true,false,false,false,false,false,false,true,true)
+    local normal=e.new(seed,ice,nil,false,true,false,false,false,false,false,false,true)
+    assert(protected.capacity==7 and normal.capacity==8 and protected.extract_time==normal.extract_time)
+    assert(not e.new(seed,forest,nil,false,false,false,false,false,false,false,false,false,true).membrane)
+    for _,w in ipairs({normal,protected}) do
+        w.player.x,w.player.y,w.time=w.anomaly.x,w.anomaly.y,a.warning-.01
+        e.step(w,.02)
+        assert(w.anomaly_hit and not w.anomaly.taken)
+    end
+    assert(normal.player.shield==26 and protected.player.shield==38)
+    local data=assert(cp.capture(protected,2))
+    local restored=assert(cp.restore(data,installed,catalog))
+    assert(restored.membrane and restored.anomaly_hit and restored.player.shield==38 and restored.capacity==7)
+    assert(not cp.restore(data,pilot,catalog))
+    data.membrane=nil
+    assert(not cp.restore(data,installed,catalog))
+end
