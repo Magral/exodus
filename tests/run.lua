@@ -834,3 +834,50 @@ do
     assert(journal.stage(p)==2 and not journal.route(candidate,catalog),"banking must not mutate previous snapshot")
 end
 print("EXODUS: forest guardian phases, checkpoint and extraction OK")
+
+do
+    local echo=require "world.ice_echo"
+    local g=require "world.genesis"
+    local cp=require "world.checkpoint"
+    local p=profile.new(62)
+    p.expeditions=1
+    local catalog=g.catalog(p.seed)
+    local ice=catalog[1].planets[2]
+    assert(not echo.available(p,ice))
+    p.eridan_signal_done,p.eridan_thermal_done,p.guardian_core_logged=true,true,true
+    assert(echo.available(p,ice) and not echo.available(p,catalog[1].planets[4]))
+    local seed=g.expedition_seed(p.seed,ice,p.expeditions)
+    local legacy=e.new(seed,ice)
+    assert(not cp.restore(assert(cp.capture(legacy,1)),p,catalog).echo)
+    local w=e.new(seed,ice,nil,false,false,false,false,false,false,false,true)
+    local boss=assert(w.echo)
+    local function hits(dy,hp)
+        boss.age,boss.hp=echo.warning-.02,hp
+        local _,hit=echo.update(boss,{x=boss.x-40,y=boss.y+dy},.03)
+        local _,again=echo.update(boss,{x=boss.x-40,y=boss.y+dy},.03)
+        assert(not again)
+        return hit
+    end
+    assert(hits(0,84) and not hits(40,84))
+    assert(hits(40,42) and hits(-40,42) and not hits(0,42))
+    assert(not echo.damage(boss,84))
+    boss.age=echo.recovery+.02; boss.hp=84
+    assert(echo.damage(boss,84) and boss.hp==42 and boss.age==0)
+    boss.age=echo.recovery+.02
+    for _,enemy in ipairs(w.enemies) do enemy.hp=0 end
+    w.player.x,w.player.y=boss.x-30,boss.y
+    local saved=assert(cp.capture(w,1))
+    w=assert(cp.restore(saved,p,catalog))
+    assert(w.echo.hp==42 and w.echo.age==boss.age)
+    saved.taken[#saved.taken]=true
+    assert(not cp.restore(saved,p,catalog),"reward unavailable while Echo lives")
+    for _=1,250 do e.step(w,1/30) end
+    assert(w.echo.hp==0)
+    w.player.x,w.player.y=w.echo.x,w.echo.y
+    e.step(w,1/30)
+    assert(w.echo.taken and w.cargo==1 and w.value==38)
+    assert(e.inventory(w)[1].kind==9)
+    w.player.x,w.player.y=e.ship_x,e.ship_y
+    for _=1,100 do e.step(w,1/30) end
+    assert(w.outcome=="extracted" and e.reward(w)==38)
+end

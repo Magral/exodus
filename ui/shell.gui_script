@@ -9,6 +9,7 @@ local ruins = require "world.ruins"
 local frozen_station = require "world.frozen_station"
 local ice_anomaly = require "world.ice_anomaly"
 local guardian = require "world.forest_guardian"
+local ice_echo = require "world.ice_echo"
 local contracts = require "world.contracts"
 local checkpoint = require "world.checkpoint"
 local genesis = require "world.genesis"
@@ -291,7 +292,7 @@ draw_workshop=function(self)
         if not storage.save(candidate,true) then gui.set_text(balance,"Не удалось сохранить выбор."); return end
         self.profile=candidate
         probe(self,"WORKSHOP SELECT installed=%s built_now=%s parts=%d credits=%d",
-            tostring(profile.clamp_installed(candidate)),tostring(reason),candidate.parts,candidate.credits)
+            tostring(profile.clamp_installed(candidate),ice_echo.available(candidate,planet)),tostring(reason),candidate.parts,candidate.credits)
         draw_workshop(self)
     end)
     if built then text(self,640,265,installed and "Захват установлен" or "Захват на складе",.75,installed and GREEN or MUTED) end
@@ -434,7 +435,8 @@ map=function(self,selected)
             function() draw_contract(self,next_contract) end)
     elseif planet.id==contracts.planet and self.profile.eridan_thermal_done then
         text(self,1090,200,"Контракты выполнены",.68,color(.49,.77,.68))
-        text(self,1090,165,"Разлом доступен на радаре",.57,color(.72,.71,1))
+        text(self,1090,165,ice_echo.available(self.profile,planet) and "Эхо станции · на радаре"
+            or "Разлом доступен на радаре",.57,color(.72,.71,1))
         probe(self,"CONTRACT COMPLETE %s",contracts.thermal)
     elseif guardian.available(self.profile,planet) then
         text(self,1090,200,"СТРАЖ АРХИВА",.69,color(.72,.71,1))
@@ -550,7 +552,7 @@ local function cargo_manifest(self,x,center_y,title)
     local w=self.world
     local rows=expedition.inventory(w)
     if #rows==0 then return end
-    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража"}
+    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража","Резонатор станции"}
     local h=94+24*#rows
     local top=center_y+h/2
     panel(self,x,center_y,274,h)
@@ -675,6 +677,11 @@ local function create_hud(self)
         gui.set_rotation(guardian_mark,vmath.vector3(0,0,45))
         map_position(guardian_mark,self.world.guardian)
     end
+    local echo_mark
+    if self.world.echo then
+        echo_mark=disc(self,10,color(.46,.93,1)); gui.set_inner_radius(echo_mark,3)
+        map_position(echo_mark,self.world.echo)
+    end
     local station=rect(self,0,0,7,7,GREEN)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
@@ -685,7 +692,7 @@ local function create_hud(self)
         map_position(ruins_mark,anchor)
     end
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
-        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark,guardian_mark=guardian_mark}
+        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark,guardian_mark=guardian_mark,echo_mark=echo_mark}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
     rect(self,1108,98,156,1,color(.25,.45,.47,.70))
@@ -767,7 +774,7 @@ local function refresh(self,dt)
     place(self.player_shadow,px,py,ps,3,-11)
     for i,r in ipairs(w.resources) do
         local nodes=self.resources[i]
-        local visible=not r.taken and (r~=w.guardian or r.hp==0)
+        local visible=not r.taken and ((r~=w.guardian and r~=w.echo) or r.hp==0)
         gui.set_enabled(nodes[1],visible); gui.set_enabled(nodes[2],visible)
     end
     local in_danger, exposed_nearby=false,false
@@ -877,6 +884,37 @@ local function refresh(self,dt)
         end
         gn.taken,gn.stage,gn.alive=g.taken,stage,live
     end
+    local echo,em=w.echo,self.echo_nodes
+    local echo_hint
+    if echo and em then
+        local cue,stage=ice_echo.cue(echo),ice_echo.phase(echo)
+        local warning=cue=="warn" or cue=="pulse"
+        local live=echo.hp>0
+        for _,n in ipairs(em.body) do gui.set_enabled(n,live) end
+        gui.set_enabled(em.shield,live and cue~="open")
+        for i,n in ipairs(em.lanes) do
+            local show=warning and ((i==1 and stage==1) or (i>1 and stage==2))
+            gui.set_enabled(n,show)
+            if show then gui.set_color(n,cue=="pulse" and color(1,.34,.29,.69) or color(.98,.65,.25,.49)) end
+        end
+        local show=echo.near and not echo.taken
+        gui.set_enabled(em.label,show)
+        gui.set_enabled(hud.echo_mark,not echo.taken)
+        if show then
+            echo_hint=cue=="clear" and "Заберите резонатор" or cue=="open" and "Эхо · ядро открыто"
+                or stage==1 and "Эхо · уйдите вбок" or "Эхо · держитесь по центру"
+            readout(em.label,cue=="clear" and "Резонатор" or "Эхо станции")
+            gui.set_color(em.label,warning and AMBER or GREEN)
+        end
+        if em.cue~=cue and cue~="idle" then probe(self,"ICE ECHO phase=%d cue=%s hp=%d",stage,cue,echo.hp) end
+        em.cue=cue
+        if em.taken~=echo.taken or em.stage~=stage or (em.alive and not live) then
+            if echo.taken and not em.taken then probe(self,"ICE ECHO CARGO value=%d",w.value) end
+            self.checkpoint_time=nil
+            save_checkpoint(self)
+        end
+        em.taken,em.stage,em.alive=echo.taken,stage,live
+    end
     if hud.ruin_button then
         local near=not not ruin_near(self)
         gui.set_enabled(hud.ruin_button,near)
@@ -973,6 +1011,8 @@ local function refresh(self,dt)
             status=string.format("Сканирование  %d%%",math.floor(w.beacon.scan/w.scan_time*100))
         end
         readout(hud.extraction,status)
+    elseif echo_hint then
+        readout(hud.extraction,echo_hint)
     elseif anomaly_near and anomaly_phase then
         local hint=anomaly_phase=="warn" and "Разлом: выйдите из круга" or
             (anomaly_phase=="burst" and "Выброс · не входите" or "Охлаждение · подойдите за образцом")
@@ -1112,7 +1152,7 @@ draw_world=function(self)
         place(text(self,0,0,is_station and "Станция" or "Арка",.56,highlight),x,y,scale*.64,0,43)
         probe(self,is_station and "STATION ANCHOR x=%.0f y=%.0f" or "RUIN ANCHOR x=%.0f y=%.0f",anchor.x,anchor.y)
     end
-    self.anomaly_nodes,self.guardian_nodes=nil,nil
+    self.anomaly_nodes,self.guardian_nodes,self.echo_nodes=nil,nil,nil
     for i,r in ipairs(self.world.resources) do
         if r.story=="beacon" then
             local x,y,scale=ground(r)
@@ -1173,6 +1213,39 @@ draw_world=function(self)
             self.guardian_nodes={disc=safe_disc,ring=ring,body=body,shield=shield,label=label,
                 stage=guardian.phase(r),taken=r.taken,alive=r.hp>0}
             probe(self,"GUARDIAN POSITION x=%d y=%d",r.x,r.y)
+        end
+        if r==self.world.echo then
+            local lanes={}
+            for i,offset in ipairs({0,-ice_echo.offset,ice_echo.offset}) do
+                local ey=r.y+offset
+                local half=i==1 and ice_echo.center_half or ice_echo.side_half
+                local lx,ly=ground({x=r.x-ice_echo.half_length,y=ey+half})
+                local l2=ground({x=r.x-ice_echo.half_length,y=ey-half})
+                local rx,ry=ground({x=r.x+ice_echo.half_length,y=ey-half})
+                local r2=ground({x=r.x+ice_echo.half_length,y=ey+half})
+                lx,rx=math.min(lx,l2),math.max(rx,r2)
+                lanes[i]=rect(self,(lx+rx)*.5,(ly+ry)*.5,rx-lx,math.abs(ry-ly),AMBER)
+                gui.set_enabled(lanes[i],false)
+            end
+            local body={}
+            local function plate(w,h,dx,dy,tint,angle)
+                local node=rect(self,0,0,w,h,tint)
+                place(node,x,y,scale,dx,dy)
+                if angle then gui.set_rotation(node,vmath.vector3(0,0,angle)) end
+                body[#body+1]=node
+            end
+            plate(44,13,0,1,color(.14,.22,.29))
+            plate(28,40,0,22,color(.27,.40,.48))
+            plate(8,33,-17,27,color(.45,.63,.70),-26)
+            plate(8,33,17,27,color(.45,.63,.70),26)
+            plate(14,14,0,34,color(.52,.96,1),45)
+            local shield=disc(self,56,color(.44,.80,1,.65)); gui.set_inner_radius(shield,25)
+            place(shield,x,y,scale,0,23)
+            local label=text(self,0,0,"Эхо станции",.60,WHITE)
+            place(label,x,y,scale*.76,0,65)
+            self.echo_nodes={lanes=lanes,body=body,shield=shield,label=label,
+                stage=ice_echo.phase(r),taken=r.taken,alive=r.hp>0}
+            probe(self,"ICE ECHO POSITION x=%d y=%d",r.x,r.y)
         end
         local halo=disc(self,22,vmath.vector4(c.x,c.y,c.z,.40))
         place(halo,x,y,scale)
@@ -1239,6 +1312,7 @@ draw_world=function(self)
     if is_station then hint="Радар: ромбы — жилы · жёлтый — маяк · голубой — станция" end
     if self.world.guardian then hint="Радар: сиреневый ромб — страж архива" end
     if self.world.anomaly then hint="Радар: ромбы — жилы · жёлтый — маяк · сиреневый круг — разлом" end
+    if self.world.echo then hint="Радар: голубое кольцо — Эхо станции" end
     local hint_node=text(self,555,80,hint,.57,MUTED)
     if anchor then
         self.hud.ruin_caption=button(self,640,80,254,is_station and "Войти на станцию" or "Войти в руины",function()
@@ -1556,7 +1630,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate))
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
