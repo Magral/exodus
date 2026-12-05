@@ -199,18 +199,21 @@ draw_field_journal=function(self)
         {"III", "ЯДРО АРХИВА", "ЭРИДАН IV · ЛЕСНОЕ УЩЕЛЬЕ",
             "Найдите Стража и доставьте его ядро на корабль.",
             "Ядро не подавало сигнал бедствия. Оно сверяло две станции."},
+        {"IV", "ОТВЕТ СТАНЦИИ", "ЭРИДАН II · ЛЕДЯНОЕ НАГОРЬЕ",
+            "Переждите удар Эха и доставьте его резонатор на корабль.",
+            "Лёд был приёмником, лес — передатчиком. Станции удерживали разлом закрытым."},
     }
     for i,entry in ipairs(entries) do
-        local y=553-(i-1)*129
+        local y=563-(i-1)*105
         local known,next_entry=stage>=i,stage==i-1
         local accent=known and GREEN or next_entry and AMBER or MUTED
-        rect(self,640,y,950,110,known and color(.075,.16,.18) or color(.063,.105,.15))
-        rect(self,169,y,5,110,accent)
+        rect(self,640,y,950,94,known and color(.075,.16,.18) or color(.063,.105,.15))
+        rect(self,169,y,5,94,accent)
         gui.set_position(disc(self,38,color(.12,.25,.30)),v(228,y))
         text(self,228,y,entry[1],.90,accent)
-        text(self,640,y+33,(known or next_entry) and entry[2] or "ЗАПИСЬ ЗАКРЫТА",.92,WHITE)
+        text(self,640,y+27,(known or next_entry) and entry[2] or "ЗАПИСЬ ЗАКРЫТА",.92,WHITE)
         text(self,640,y+5,(known or next_entry) and entry[3] or "Откроется после предыдущей записи",.65,accent)
-        if known or next_entry then text(self,640,y-27,known and entry[5] or entry[4],.73,WHITE) end
+        if known or next_entry then text(self,640,y-23,known and entry[5] or entry[4],.67,WHITE) end
     end
     local system_index,planet_index,contract=field_journal.route(self.profile,self.catalog)
     if system_index then
@@ -219,10 +222,11 @@ draw_field_journal=function(self)
         button(self,826,113,410,contract and "Открыть брифинг" or "Открыть орбиту",function()
             if not state.transition(self.state,"STAR_MAP") then return end
             self.system_index,self.planet_index=system_index,planet_index
-            probe(self,"JOURNAL ROUTE planet=%s target=%s",planet.id,contract or "guardian")
+            probe(self,"JOURNAL ROUTE planet=%s target=%s",planet.id,contract or (stage==3 and "echo" or "guardian"))
             if contract then draw_contract(self,contract) else map(self) end
         end)
     else
+        if stage==4 then text(self,640,161,"СИГНАЛ ЭРИДАНА РАСШИФРОВАН",.71,GREEN) end
         button(self,640,113,282,"На корабль",function() ship(self) end)
     end
     probe(self,"FIELD JOURNAL stage=%d",stage)
@@ -292,7 +296,7 @@ draw_workshop=function(self)
         if not storage.save(candidate,true) then gui.set_text(balance,"Не удалось сохранить выбор."); return end
         self.profile=candidate
         probe(self,"WORKSHOP SELECT installed=%s built_now=%s parts=%d credits=%d",
-            tostring(profile.clamp_installed(candidate),ice_echo.available(candidate,planet)),tostring(reason),candidate.parts,candidate.credits)
+            tostring(profile.clamp_installed(candidate)),tostring(reason),candidate.parts,candidate.credits)
         draw_workshop(self)
     end)
     if built then text(self,640,265,installed and "Захват установлен" or "Захват на складе",.75,installed and GREEN or MUTED) end
@@ -1714,6 +1718,7 @@ settle=function(self)
     end
     local banked_parts=profile.bank_parts(candidate,w)
     local new_record=field_journal.record_core(candidate,w)
+    local echo_record=field_journal.record_echo(candidate,w)
     local function bank()
         if confirmed then return true end
         local ok,mirrored=storage.save(candidate,true)
@@ -1737,6 +1742,10 @@ settle=function(self)
             gui.set_text(notice,"Ядро расшифровано: новая запись в журнале.")
             probe(self,"FIELD JOURNAL CORE BANKED")
         end
+        if echo_record then
+            gui.set_text(notice,"Резонатор доставлен: сигнал расшифрован.")
+            probe(self,"FIELD JOURNAL ECHO BANKED")
+        end
         probe(self,"TERMINAL BACKUP saved=%s",tostring(not not mirrored))
         return true
     end
@@ -1747,7 +1756,14 @@ settle=function(self)
         if self.state.current~="SETTLEMENT" or self.world~=w or not bank() then return false end
         assert(state.transition(self.state,"SHIP")); self.world=nil; self.confirm=nil; ship(self); return true
     end
-    button(self,640,220,330,"На корабль",confirm)
+    if echo_record then
+        button(self,510,220,236,"На корабль",confirm)
+        button(self,772,220,268,"Открыть журнал",function()
+            if confirm() then draw_field_journal(self) end
+        end)
+    else
+        button(self,640,220,330,"На корабль",confirm)
+    end
     self.confirm=confirm
 end
 local function step_frame(self,dt)
