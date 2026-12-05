@@ -49,7 +49,7 @@ end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp,echo_enabled)
+function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp,echo_enabled,pressure_enabled)
     local rng = random.new(seed)
     cargo_rig=cargo_rig==true
     scout_rig=not cargo_rig and scout_rig==true
@@ -93,7 +93,7 @@ function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enab
     end
     if planet and planet.biome=="frozen" and not planet.starter then
         w.ice_shelves=navigation.ice(seed,M.width,M.height)
-        w.frozen_station=frozen_station.new(seed,M.ship_y)
+        w.frozen_station=frozen_station.new(seed,M.ship_y,pressure_enabled==true)
         for i=2,#w.resources do navigation.clear_spawn(w.ice_shelves,w.resources[i],M.ship_y) end
         for i,enemy in ipairs(w.enemies) do
             navigation.clear_spawn(w.ice_shelves,enemy,M.ship_y)
@@ -376,6 +376,9 @@ function M.inventory(w)
     if w.ruin and w.ruin.retrieved then rows[#rows+1]={kind=5,count=1,value=ruins.value} end
     if w.frozen_station and w.frozen_station.retrieved then
         rows[#rows+1]={kind=6,count=1,value=frozen_station.value}
+    end
+    if w.frozen_station and w.frozen_station.pressure and w.frozen_station.pressure.taken then
+        rows[#rows+1]={kind=10,count=1,value=frozen_station.pressure_value}
     end
     table.sort(rows,function(a,b) return a.kind<b.kind end)
     return rows

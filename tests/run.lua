@@ -894,3 +894,38 @@ do
     for _=1,100 do e.step(w,1/30) end
     assert(w.outcome=="extracted" and e.reward(w)==38)
 end
+
+do
+    local fs=require"world.frozen_station"
+    local g=require"world.genesis"
+    local cp=require"world.checkpoint"
+    local pilot=profile.new(62)
+    local catalog=g.catalog(pilot.seed)
+    local ice=catalog[1].planets[2]
+    pilot.eridan_signal_done,pilot.eridan_thermal_done,pilot.guardian_core_logged,pilot.echo_logged=true,true,true,true
+    pilot.expeditions=1
+    local seed=g.expedition_seed(pilot.seed,ice,pilot.expeditions)
+    local legacy=e.new(seed,ice)
+    assert(not cp.restore(assert(cp.capture(legacy,1)),pilot,catalog).frozen_station.pressure)
+    local w=e.new(seed,ice,nil,false,false,false,false,false,false,false,false,true)
+    local s=w.frozen_station
+    assert(fs.move(s,"junction") and not fs.move(s,"pressure"))
+    assert(fs.move(s,"console"))
+    s.left,s.right=fs.targets(s)
+    assert(fs.energize(s) and fs.move(s,"junction") and fs.move(s,"pressure"))
+    assert(not fs.take_pressure(s,w,8))
+    assert(fs.vent(s,s.sign))
+    assert(not fs.vent(s,s.sign) and s.pressure.step==0)
+    for i=0,2 do assert(fs.vent(s,(s.sign-1+i*s.offset)%3+1)) end
+    assert(not fs.take_pressure(s,w,0))
+    assert(fs.take_pressure(s,w,8) and not fs.take_pressure(s,w,8))
+    assert(e.inventory(w)[1].value==30 and e.inventory(w)[1].kind==10)
+    local data=assert(cp.capture(w,1))
+    local cold=assert(cp.restore(data,pilot,catalog))
+    assert(cold.cargo==1 and cold.value==30 and cold.frozen_station.pressure.taken)
+    pilot.echo_logged=false
+    assert(not cp.restore(data,pilot,catalog))
+    pilot.echo_logged=true
+    data.frozen_station.pressure.step=2
+    assert(not cp.restore(data,pilot,catalog))
+end
