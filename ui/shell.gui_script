@@ -708,6 +708,10 @@ local function create_hud(self)
         echo_mark=disc(self,10,color(.46,.93,1)); gui.set_inner_radius(echo_mark,3)
         map_position(echo_mark,self.world.echo)
     end
+    local home_signal=disc(self,18,color(.43,.88,.79,.64))
+    gui.set_inner_radius(home_signal,7)
+    map_position(home_signal,self.world.ship)
+    gui.set_enabled(home_signal,false)
     local station=rect(self,0,0,7,7,GREEN)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
@@ -717,7 +721,7 @@ local function create_hud(self)
         if not is_station then gui.set_rotation(ruins_mark,vmath.vector3(0,0,45)) end
         map_position(ruins_mark,anchor)
     end
-    self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,
+    self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,home_signal=home_signal,
         ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark,guardian_mark=guardian_mark,echo_mark=echo_mark}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
@@ -1029,8 +1033,28 @@ local function refresh(self,dt)
         gui.set_enabled(pad.fill,progress>0)
         if progress>0 then gui.set_fill_angle(pad.fill,progress*3.6) end
     end
-    if w.extraction>0 then
-        readout(hud.extraction,string.format("Оставайтесь в круге · %d%%",progress))
+    local docking=w.extraction>0
+    local return_mode=docking and "docking" or has_cargo and "return" or "idle"
+    if hud.return_mode~=return_mode then
+        hud.return_mode=return_mode
+        gui.set_enabled(hud.home_signal,has_cargo)
+        if has_cargo then probe(self,"EXTRACTION DISPLAY %s",return_mode) end
+    end
+    if has_cargo then
+        local pulse=(.5+.5*math.sin(w.time*5))*.46
+        gui.set_color(hud.home_signal,color(.46,.93,.83,docking and .95 or .46+pulse))
+    end
+    gui.set_color(hud.extraction,docking and GREEN or MUTED)
+    if has_cargo and not docking then
+        gui.set_color(pad.prompt,color(.62,.86,.81))
+        readout(pad.prompt,"Зона эвакуации")
+    end
+    if docking then
+        local remaining=math.ceil(math.max(0,w.extract_time-w.extraction)*10)/10
+        local timing=string.format("Стыковка · %.1f с",remaining)
+        readout(hud.extraction,timing)
+        gui.set_color(pad.prompt,GREEN)
+        readout(pad.prompt,timing)
     elseif w.beacon and w.beacon.near and not w.beacon.taken then
         local status=w.cargo>=w.capacity and "Груз заполнен" or "Остановитесь у маяка"
         if (w.beacon.scan or 0)>0 then
@@ -1046,7 +1070,7 @@ local function refresh(self,dt)
     elseif guardian_hint then
         readout(hud.extraction,guardian_hint)
     elseif w.cargo>0 then
-        readout(hud.extraction,w.beacon and w.beacon.taken and "Данные · к кораблю" or "К кораблю")
+        readout(hud.extraction,w.beacon and w.beacon.taken and "Данные · к кораблю" or "К кораблю · радар")
     else
         readout(hud.extraction,hud.ice_marks and "Соберите кристаллы" or "Соберите груз")
     end
