@@ -237,10 +237,14 @@ land
 wait_log "MODULE ACTIVE id=arc"
 tap 1108 80
 wait_log "PAUSE x=110.0"
+tap 640 174
+wait_log "FIELD AUDIO enabled=false"
+tap 640 174
+wait_log "FIELD AUDIO enabled=true"
 swipe 190 420 450
 sleep 1
-if grep -Fq 'EXODUS TOUCH BEGIN' "$log"; then
-    echo "The paused screen accepted a movement gesture"
+if [[ "$(grep -Fc 'FIELD AUDIO enabled=false' "$log")" != 1 ]] || grep -Fq 'EXODUS TOUCH BEGIN' "$log"; then
+    echo "The paused swipe moved the player or toggled audio"
     exit 1
 fi
 tap 640 316
