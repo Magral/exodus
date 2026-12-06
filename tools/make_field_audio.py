@@ -40,6 +40,13 @@ def cue(secured):
             u = t - .09
             base = base * .72 + .62 * min(1, u * 220) * sin(tau * 880 * u)
         yield base * env * .23
+def shield_loss():
+    for i in range(round(RATE * .22)):
+        t = i / RATE
+        sweep = sin(tau * (640 * t - 730 * t * t))
+        overtone = .28 * sin(tau * (1010 * t - 930 * t * t))
+        yield .24 * (sweep + overtone) * min(1, t * 170) * exp(-t * 19)
+
 def encode(name, samples, folder):
     raw = folder / (name + ".wav")
     samples = array("h", (max(-32768, min(32767, round(s * 32767))) for s in samples))
@@ -57,6 +64,6 @@ if __name__ == "__main__":
     with TemporaryDirectory() as work:
         for name, samples in [
             ("eridan_forest", ambience(False)), ("eridan_ice", ambience(True)),
-            ("cargo_pickup", cue(False)), ("cargo_secured", cue(True)),
+            ("cargo_pickup", cue(False)), ("cargo_secured", cue(True)), ("shield_loss", shield_loss()),
         ]:
             encode(name, samples, Path(work))

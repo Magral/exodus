@@ -97,6 +97,23 @@ local function button(self,x,y,w,label,fn)
     self.buttons[#self.buttons+1]={node=n,fn=fn}
     return caption
 end
+local function stop_cues()
+    sound.stop("#cargo_pickup")
+    sound.stop("#cargo_secured")
+    sound.stop("#shield_loss")
+end
+local function audio_button(self,x,y,width)
+    local audio_notice
+    audio_notice=button(self,x,y,width,self.audio_enabled and "Звук: вкл." or "Звук: выкл.",function()
+        local wanted=not self.audio_enabled
+        if not audio_settings.save(wanted) then gui.set_text(audio_notice,"Не сохранено"); return end
+        self.audio_enabled=wanted
+        sync_audio(self)
+        if not wanted then stop_cues() end
+        gui.set_text(audio_notice,wanted and "Звук: вкл." or "Звук: выкл.")
+        probe(self,"FIELD AUDIO enabled=%s",tostring(wanted))
+    end)
+end
 local function safe_width()
     local safe=window.get_safe_area()
     return viewport.safe_width(safe.width,safe.height)
@@ -209,15 +226,7 @@ ship=function(self)
     end
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
     button(self,640,145,330,"Проверить версию",function() check_release(self) end)
-    local audio_notice
-    audio_notice=button(self,1073,145,204,self.audio_enabled and "Звук: вкл." or "Звук: выкл.",function()
-        local wanted=not self.audio_enabled
-        if not audio_settings.save(wanted) then gui.set_text(audio_notice,"Не сохранено"); return end
-        self.audio_enabled=wanted
-        sync_audio(self)
-        gui.set_text(audio_notice,wanted and "Звук: вкл." or "Звук: выкл.")
-        probe(self,"FIELD AUDIO enabled=%s",tostring(wanted))
-    end)
+    audio_button(self,1073,145,204)
     self.release_notice=text(self,640,90,self.release_status or ("Версия "..self.installed_version),.72,color(.64,.79,.80))
 end
 draw_field_journal=function(self)
@@ -676,6 +685,7 @@ local function draw_pause(self)
         self.world.outcome="abandoned"
         settle(self)
     end)
+    audio_button(self,270,337,220)
 end
 
 local function ruin_site(self)
@@ -1951,9 +1961,12 @@ local function step_frame(self,dt)
     sync_audio(self)
     if self.state.current=="LOADING" then load_sector(self); return end
     if self.state.current~="EXPEDITION" or self.state.paused then return end
-    local cargo=self.world.cargo
+    local cargo,shield=self.world.cargo,self.world.player.shield
     clock.advance(self.clock,dt,function(fixed) expedition.step(self.world,fixed) end)
-    if not self.world.outcome and self.world.cargo>cargo then audio_cue(self,"#cargo_pickup") end
+    if not self.world.outcome then
+        if shield>0 and self.world.player.shield<=0 then audio_cue(self,"#shield_loss") end
+        if self.world.cargo>cargo then audio_cue(self,"#cargo_pickup") end
+    end
     refresh(self,dt)
     if self.world.outcome then settle(self)
     elseif self.world.time-self.checkpoint_attempt>=15 then
@@ -2018,10 +2031,7 @@ function init(self)
         if event==window.WINDOW_EVENT_FOCUS_LOST then
             instance.audio_focused=false
             sync_audio(instance)
-            if instance.audio_enabled then
-                sound.stop("#cargo_pickup")
-                sound.stop("#cargo_secured")
-            end
+            if instance.audio_enabled then stop_cues() end
         elseif event==window.WINDOW_EVENT_FOCUS_GAINED then
             instance.audio_focused=true
             sync_audio(instance)

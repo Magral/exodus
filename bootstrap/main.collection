@@ -6,4 +6,5 @@ embedded_instances {
   "embedded_components { id: \"eridan_ice\" type: \"sound\" data: \"sound: \\\"/assets/audio/eridan_ice.ogg\\\"\\nlooping: 1\\nloopcount: 0\\n\" }\n"
   "embedded_components { id: \"cargo_pickup\" type: \"sound\" data: \"sound: \\\"/assets/audio/cargo_pickup.ogg\\\"\\nlooping: 0\\nloopcount: 0\\n\" }\n"
   "embedded_components { id: \"cargo_secured\" type: \"sound\" data: \"sound: \\\"/assets/audio/cargo_secured.ogg\\\"\\nlooping: 0\\nloopcount: 0\\n\" }\n"
+  "embedded_components { id: \"shield_loss\" type: \"sound\" data: \"sound: \\\"/assets/audio/shield_loss.ogg\\\"\\nlooping: 0\\nloopcount: 0\\n\" }\n"
 }
