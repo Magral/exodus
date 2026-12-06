@@ -21,6 +21,10 @@ jobs:
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/Magral/Defold-Visual-Core/f5308bf901c9026c2ea3d50003b4878612c5d880/visual_core/random.lua' -o "$RUNNER_TEMP/visual_core/random.lua"
           LUA_PATH="$RUNNER_TEMP/?.lua;;" lua5.1 tests/run.lua
           LUA_PATH="$RUNNER_TEMP/?.lua;;" lua5.1 tests/ice_vein_raster.lua
+          for module in volume_sprite relief procedural_texture shadow; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/Magral/Defold-Visual-Core/f5308bf901c9026c2ea3d50003b4878612c5d880/visual_core/$module.lua" -o "$RUNNER_TEMP/visual_core/$module.lua"
+          done
+          LUA_PATH="$RUNNER_TEMP/?.lua;;" lua5.1 tests/fauna_raster.lua
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
