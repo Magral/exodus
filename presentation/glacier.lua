@@ -104,10 +104,22 @@ function M.rasterize(world,width,height,checkpoint)
             for _,vein in ipairs(veins) do
                 local dx=x-vein.x
                 if abs(dx)<22 then
+                    -- Fractured mineral in the snow: dark channel, faceted chips
+                    -- and an illuminated lip. No change to pickup coordinates.
                     local dy=y-vein.y-dx*vein.slope-sin(dx*.34)*1.8
-                    local seam=unit(1-abs(dx)/22)*unit(1-abs(dy)/4)
-                    local glint=seam*(.72+.28*sin(dx*1.6+y*.65))
-                    r,g,b=mix(r,38,seam*.79)+glint*37,mix(g,124,seam*.56)+glint*63,mix(b,157,seam*.5)+glint*48
+                    local along=unit(1-abs(dx)/22)
+                    local seam=along*unit(1-abs(dy)/4.8)
+                    local cut=along*unit(1-abs(dy-1.6)/6.2)*.75
+                    local lip=along*unit(1-abs(dy+3.1)/1.8)
+                    local shard=(dx+dy*.71)%5.2
+                    local facet=shard<1.6 and .98 or (shard<3.7 and .60 or .32)
+                    local core=seam*unit(1-abs(dy+.45)/2.5)
+                    r=mix(r,29,cut)+lip*20
+                    g=mix(g,68,cut)+lip*27
+                    b=mix(b,91,cut)+lip*29
+                    r=mix(r,40+facet*94,seam)+core*12
+                    g=mix(g,123+facet*105,seam)+core*12
+                    b=mix(b,153+facet*90,seam)+core*9
                 end
             end
             if station and abs(x-station_x)<34 and abs(y-station_y)<22 then
