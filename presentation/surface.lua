@@ -104,9 +104,17 @@ function M.rasterize(w, checkpoint)
     checkpoint()
     local trail_y={}
     for x=0,M.width-1 do trail_y[x]=trail(x,seed) end
+    -- Broken canopy openings project oblique pools across the trail. Keep
+    -- their centres in world/texture space, not relative to the camera.
+    local sky=rng:fork("eridan.trail.sky.v1")
+    local openings={}
+    for i,base in ipairs({125,257,380,518}) do
+        openings[i]={x=base+sky:integer(-19,19),width=sky:integer(26,42)}
+    end
     for y=0,M.height-1 do
         if y%5==0 then checkpoint() end
         local fy=y*14/M.height
+        local shadow_shift=(100-y)*.68
         for x=0,M.width-1 do
             local fx=x*29/M.width
             local relief=hills(fx,fy)
@@ -144,6 +152,24 @@ function M.rasterize(w, checkpoint)
             r,g,b=r+moss*11+stone_dust*19+warm*64-damp*33+grit,
                 g+moss*18+stone_dust*12+warm*35-damp*14+tuft*17+grit,
                 b-moss*4+stone_dust*5+warm*13+damp*3-tuft*6+grit
+            if rut<47 then
+                local across=x+shadow_shift
+                local opening=0
+                for _,gap in ipairs(openings) do
+                    opening=max(opening,unit(1-abs(across-gap.x)/gap.width))
+                end
+                -- Project the canopy toward the trail rather than tinting a
+                -- fixed stripe. Shoulder moss softens and breaks the edges.
+                local projected=canopy((x*.92+18)*17/M.width,(y*.87+11)*9/M.height)
+                local dapple=unit((projected-.36)*2.9)
+                local spill=unit((47-rut)/28)*(1-flood*.6)
+                local direct=opening*(.33+.67*dapple)*spill
+                local diffuse=(1-opening)*spill*(.30+.70*(1-dapple))
+                local micro=grade*160+grain*.60
+                r=r+direct*(52+micro)-diffuse*12
+                g=g+direct*(41+micro)-diffuse*9
+                b=b+direct*(19+micro)+diffuse*2
+            end
             pixels[#pixels+1]=string.char(channel((r+shade+glint+shaft*38+clearing*13+haze*7)*vignette),
                 channel((g+shade+glint+shaft*25+clearing*9+haze*16)*vignette),
                 channel((b+shade+glint+shaft*11+clearing*4+haze*22)*vignette),255)
