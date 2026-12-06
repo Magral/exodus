@@ -685,7 +685,7 @@ local function draw_pause(self)
         self.world.outcome="abandoned"
         settle(self)
     end)
-    audio_button(self,270,337,220)
+    audio_button(self,640,174,220)
 end
 
 local function ruin_site(self)
