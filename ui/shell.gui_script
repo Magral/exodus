@@ -526,25 +526,30 @@ local function panel(self,x,y,w,h)
     rect(self,x,y,w-2,h-2,PANEL)
 end
 
-local function meter(self,x,y,width,name,tint)
-    label(self,x,y+11,name,.54,MUTED)
-    local current=label(self,x+width,y+11,"",.54,WHITE,gui.PIVOT_E)
-    rect(self,x+width/2,y-2,width,6,color(.13,.21,.27))
-    local strip=rect(self,x,y-2,width,6,tint)
+local function meter(self,x,y,width,name,tint,urgent)
+    label(self,x,y+12,name,.59,MUTED)
+    local current=label(self,x+width,y+12,"",.70,WHITE,gui.PIVOT_E)
+    rect(self,x+width/2,y-2,width,8,color(.13,.21,.27))
+    local strip=rect(self,x,y-2,width,8,tint)
     gui.set_pivot(strip,gui.PIVOT_W)
-    return { current=current, strip=strip, width=width }
+    return { current=current, strip=strip, width=width, urgent=urgent }
 end
 
 local function update_meter(bar,value,maximum)
     local display=math.ceil(value)
-    if display~=bar.value then
+    if display~=bar.value or maximum~=bar.maximum then
         gui.set_text(bar.current,string.format("%d/%d",display,maximum))
-        bar.value=display
+        bar.value,bar.maximum=display,maximum
     end
     local ratio=math.max(0,math.min(1,value/maximum))
     if ratio~=bar.ratio then
         gui.set_enabled(bar.strip,ratio>0)
-        if ratio>0 then gui.set_size(bar.strip,v(bar.width*ratio,6)) end
+        if ratio>0 then gui.set_size(bar.strip,v(bar.width*ratio,8)) end
+        local low=bar.urgent and ratio<=bar.urgent or false
+        if low~=bar.low then
+            gui.set_color(bar.current,low and AMBER or WHITE)
+            bar.low=low
+        end
         bar.ratio=ratio
     end
 end
@@ -650,11 +655,20 @@ local function ruin_near(self)
 end
 
 local function create_hud(self)
-    -- Separate compact instruments; keep the landscape and one-thumb area clear.
-    rect(self,194,658,228,82,color(.022,.035,.048,.96))
+    -- Same safe band as the old meters. The visor is cropped from the existing
+    -- suit sprite; it adds no texture slot and never intercepts touches.
+    rect(self,218,658,276,82,color(.022,.035,.048,.96))
     rect(self,81,658,2,82,color(.37,.63,.66,.82))
-    local hp=meter(self,94,674,202,"Здоровье",color(.86,.27,.25))
-    local shield=meter(self,94,638,202,"Щит",color(.26,.65,.89))
+    local ring=disc(self,65,color(.39,.59,.63))
+    gui.set_position(ring,v(121,658))
+    local visor=disc(self,60,color(.055,.107,.136))
+    gui.set_position(visor,v(121,658))
+    gui.set_clipping_mode(visor,gui.CLIPPING_MODE_STENCIL)
+    local portrait=rect(self,112,627,128,128,color(1,1,1))
+    gui.set_texture(portrait,"suit")
+    gui.set_parent(portrait,visor,true)
+    local hp=meter(self,161,674,177,"Здоровье",color(.86,.27,.25),.25)
+    local shield=meter(self,161,638,177,"Щит",color(.26,.65,.89))
     local planet=self.world.planet
     text(self,640,675,planet.starter and "ЭРИДАН IV" or planet.name,1.02,WHITE)
     local biome_caption=text(self,640,643,planet.starter and "ЛЕСНОЙ БИОМ · РАЗВЕДКА" or (planet.biome_label.." · РАЗВЕДКА"),.53,MUTED)
