@@ -571,6 +571,55 @@ end
 
 dofile("tests/frozen_station.lua")
 
+-- Fill the optional cargo budget, resume from an unchanged checkpoint and
+-- collect both protected objectives in order without dropping anything.
+do
+    local contracts=require "world.contracts"
+    local g=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local station=require "world.frozen_station"
+    local pilot=profile.new(4322)
+    pilot.expeditions=1
+    local catalog=g.catalog(pilot.seed)
+    local ice=catalog[1].planets[2]
+    local seed=g.expedition_seed(pilot.seed,ice,1)
+    local function fill(contract)
+        local w=e.new(seed,ice)
+        if contract then w.contract=contracts.id end
+        for _,foe in ipairs(w.enemies) do foe.hp=0 end
+        for _,r in ipairs(w.resources) do
+            if not r.story then
+                w.player.x,w.player.y=r.x,r.y
+                e.step(w,1/30)
+            end
+        end
+        return w
+    end
+    local normal=fill(false)
+    assert(normal.cargo==normal.capacity and contracts.reserved_cargo(normal)==0)
+    local limited=fill(true)
+    assert(limited.cargo==limited.capacity-2 and contracts.reserved_cargo(limited)==2)
+    -- A saved older full backpack remains valid; the change never removes cargo.
+    normal.contract=contracts.id
+    local legacy=assert(checkpoint.restore(assert(checkpoint.capture(normal,1)),pilot,catalog))
+    assert(legacy.cargo==normal.capacity)
+    local resumed=assert(checkpoint.restore(assert(checkpoint.capture(limited,1)),pilot,catalog))
+    assert(resumed.cargo==limited.cargo and resumed.value==limited.value and contracts.reserved_cargo(resumed)==2)
+    resumed.player.x,resumed.player.y=resumed.beacon.x,resumed.beacon.y
+    for _=1,math.ceil(resumed.scan_time*30)+3 do e.step(resumed,1/30) end
+    assert(resumed.beacon.taken and resumed.cargo==resumed.capacity-1 and contracts.reserved_cargo(resumed)==1)
+    local frozen=resumed.frozen_station
+    frozen.room="console"
+    frozen.left,frozen.right=station.targets(frozen)
+    assert(station.energize(frozen))
+    frozen.room="cache"
+    assert(station.take(frozen,resumed,contracts.cargo_limit(resumed,"station_record")))
+    assert(resumed.cargo==resumed.capacity and contracts.reserved_cargo(resumed)==0)
+    assert(resumed.value==limited.value+resumed.beacon.value+station.value)
+    resumed.outcome="extracted"
+    assert(contracts.payout(pilot,resumed)==contracts.bonus)
+end
+
 -- One-time optional contract: ordinary rewards are unchanged and only
 -- a terminal return carrying both discoveries qualifies for the bonus.
 do
@@ -677,6 +726,14 @@ do
     w.contract=contracts.thermal
     local anomaly=require "world.ice_anomaly"
     local sample=w.anomaly
+    for _,foe in ipairs(w.enemies) do foe.hp=0 end
+    for _,r in ipairs(w.resources) do
+        if not r.story then
+            w.player.x,w.player.y=r.x,r.y
+            e.step(w,1/30)
+        end
+    end
+    assert(w.cargo==w.capacity-1 and contracts.reserved_cargo(w)==1)
     w.time=anomaly.warning-1/60
     w.player.x,w.player.y=sample.x,sample.y
     e.step(w,1/30)

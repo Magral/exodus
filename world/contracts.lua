@@ -25,6 +25,23 @@ function M.progress(w)
     end
     return w.frozen_station~=nil and w.frozen_station.retrieved==true, w.beacon~=nil and w.beacon.taken==true
 end
+-- Keep one slot per outstanding physical objective, not per bonus.
+-- Derive this entirely from current cargo flags so old checkpoints still load.
+function M.reserved_cargo(w)
+    if w.contract==M.id then
+        local record,beacon=M.progress(w)
+        return (record and 0 or 1)+(beacon and 0 or 1)
+    end
+    if w.contract==M.thermal then return w.anomaly and w.anomaly.taken and 0 or 1 end
+    return 0
+end
+
+function M.cargo_limit(w,tag)
+    if (w.contract==M.id and (tag=="station_record" or tag=="beacon"))
+        or (w.contract==M.thermal and tag=="ice_anomaly") then return w.capacity end
+    return w.capacity-M.reserved_cargo(w)
+end
+
 -- Reward, completion and closing the checkpoint all use the same profile revision.
 function M.payout(p,w)
     if not w.contract or w.outcome~="extracted" or not M.available(p,w.planet,w.contract)
