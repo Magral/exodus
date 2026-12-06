@@ -275,23 +275,24 @@ draw_ship_manifest=function(self)
         {"Резонатор Эха","Ледяная станция",saved.echo_logged==true},
         {"Мембрана разлома","Напорная камера",saved.membrane_ready==true},
         {"Карта неба","Лесная обсерватория",saved.chart_logged==true},
+        {"Запись ретранслятора","Ледяная станция",saved.relay_logged==true},
     }
     for i,record in ipairs(records) do
-        local x=265+(i-1)*250
+        local x=640+(i-(#records+1)*.5)*196
         local found=record[3]
         local accent=found and GREEN or color(.24,.38,.43)
-        panel(x,278,226,137,accent)
+        panel(x,278,181,137,accent)
         gui.set_position(disc(self,30,color(.10,.25,.29)),v(x,321))
         text(self,x,320,found and "ЕСТЬ" or "·",.37,found and GREEN or MUTED)
-        text(self,x,285,found and record[1] or "Неизвестная находка",.68,found and WHITE or MUTED)
-        text(self,x,255,found and record[2] or "Не доставлена",.61,found and GREEN or MUTED)
+        text(self,x,285,found and record[1] or "Неизвестная находка",.61,found and WHITE or MUTED)
+        text(self,x,255,found and record[2] or "Не доставлена",.55,found and GREEN or MUTED)
     end
     button(self,314,117,270,"На корабль",function() ship(self) end)
     button(self,640,117,270,"В мастерскую",function() draw_workshop(self) end)
     button(self,966,117,270,"К журналу",function() draw_field_journal(self) end)
-    probe(self,"SHIP MANIFEST credits=%d parts=%d archives=%d core=%s echo=%s membrane=%s chart=%s",
+    probe(self,"SHIP MANIFEST credits=%d parts=%d archives=%d core=%s echo=%s membrane=%s chart=%s relay=%s",
         saved.credits,saved.parts,saved.archives,tostring(records[1][3]),tostring(records[2][3]),
-        tostring(records[3][3]),tostring(records[4][3]))
+        tostring(records[3][3]),tostring(records[4][3]),tostring(records[5][3]))
 end
 draw_field_journal=function(self)
     frame(self,"ПОЛЕВОЙ ЖУРНАЛ  ·  СИСТЕМА ЭРИДАНА")

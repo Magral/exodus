@@ -897,8 +897,105 @@ adb exec-out screencap -p > "$reports/$phase-journal.png"
 tap 437 113
 sleep .35
 tap 207 185
-wait_log "SHIP MANIFEST credits=32 parts=0 archives=0 core=true echo=true membrane=true chart=true"
+wait_log "SHIP MANIFEST credits=32 parts=0 archives=0 core=true echo=true membrane=true chart=true relay=false"
 sleep .35
 adb exec-out screencap -p > "$reports/$phase-manifest-banked.png"
+
+# Continue from the chart just banked, with no new fixture or launch.
+tap 966 117
+wait_log "RELAY JOURNAL banked=false" 2
+sleep .35
+tap 638 113
+wait_log "JOURNAL ROUTE planet=1:2 target=relay"
+wait_log "PLANET system=1 orbit=2 landable=true"
+if grep -Fq 'EXODUS TOUCH LANDED' "$log"; then
+    report_error "The relay journal initiated a landing"
+fi
+sleep .35
+tap 810 200
+wait_log "LANDED seed=1636322549 planet=1:2 biome=frozen" 1 40
+wait_log "RELAY NAV objective=station"
+station_move_x 438 19
+tap 640 80
+wait_log "STATION ROOM airlock"
+read -r relay_sign relay_offset < <(sed -nE 's/.*STATION ROOM airlock sign=([1-3]) offset=([12]).*/\1 \2/p' "$log" | tail -1)
+relay_right=$(((relay_sign-1+relay_offset)%3+1))
+tap 890 413
+wait_log "STATION ROOM junction"
+tap 890 453
+wait_log "STATION ROOM console"
+for ((dial=2;dial<=relay_sign;dial++)); do
+    tap 890 454
+    wait_log "STATION ROOM console sign=$relay_sign offset=$relay_offset left=$dial right=1 powered=false"
+done
+for ((dial=2;dial<=relay_right;dial++)); do
+    tap 890 386
+    wait_log "STATION ROOM console sign=$relay_sign offset=$relay_offset left=$relay_sign right=$dial powered=false"
+done
+tap 890 318
+wait_log "STATION ROOM console sign=$relay_sign offset=$relay_offset left=$relay_sign right=$relay_right powered=true"
+tap 890 249
+wait_log "STATION ROOM junction" 2
+tap 890 291
+wait_log "RELAY CHANNEL current=0"
+relay_target=$(sed -nE 's/.*RELAY CHANNEL current=0 target=([1-3]) taken=false.*/\1/p' "$log" | tail -1)
+[[ "$relay_target" =~ ^[1-3]$ ]] || report_error "Relay did not expose a valid target"
+relay_wrong=$((relay_target%3+1))
+tap 890 "$((452-(relay_wrong-1)*68))"
+wait_log "RELAY CHANNEL current=$relay_wrong target=$relay_target taken=false"
+if grep -Eq 'EXODUS TOUCH RELAY (CARGO|BANKED)' "$log"; then
+    report_error "An unmatched channel awarded the relay recording"
+fi
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-relay-unmatched.png"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner, Echo and observatory'
+
+start_phase landscape-16x9-relay-resume 540x960 960 540 "READY credits=32 expeditions=2 module=pulse"
+wait_log "RESTORED cargo="
+tap 640 316
+wait_log "RESUME x="
+tap 640 80
+wait_log "STATION ROOM airlock"
+tap 890 413
+wait_log "STATION ROOM junction"
+tap 890 291
+wait_log "RELAY CHANNEL current=$relay_wrong target=$relay_target taken=false"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-channel-restored.png"
+tap 890 "$((452-(relay_target-1)*68))"
+wait_log "RELAY CHANNEL current=$relay_target target=$relay_target taken=false"
+tap 890 414
+wait_log "RELAY CARGO cargo="
+relay_value=$(sed -nE 's/.*RELAY CARGO cargo=[0-9]+ value=([0-9]+).*/\1/p' "$log" | tail -1)
+if grep -Eq 'EXODUS TOUCH (RELAY BANKED|SAVED credits=)' "$log"; then
+    report_error "Relay cargo was banked before extraction"
+fi
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-record.png"
+tap 640 123
+wait_log "RELAY NAV objective=ship"
+station_move_x 110 24
+wait_log "SETTLEMENT outcome=extracted reward=" 1 16
+wait_log "RELAY BANKED archives=1"
+wait_log "TERMINAL BACKUP saved=true"
+payout=$(sed -nE 's/.*SETTLEMENT outcome=extracted reward=([0-9]+).*/\1/p' "$log" | tail -1)
+((relay_value>=24 && payout>=relay_value)) || report_error "Relay was not included in the extraction payout"
+relay_balance=$((32+payout))
+wait_log "SAVED credits=$relay_balance expeditions=2"
+finish_probe
+
+start_phase landscape-16x9-relay-banked 540x960 960 540 "READY credits=$relay_balance expeditions=2 module=pulse"
+tap 1073 265
+wait_log "RELAY JOURNAL banked=true"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-journal.png"
+tap 437 113
+sleep .35
+tap 207 185
+wait_log "SHIP MANIFEST credits=$relay_balance parts="
+grep -Eq 'EXODUS TOUCH SHIP MANIFEST .* archives=1 .* relay=true' "$log" ||
+    report_error "The banked relay recording did not appear in the ship manifest"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-manifest.png"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner, Echo, observatory and relay'
