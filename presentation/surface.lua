@@ -79,6 +79,12 @@ local function clear_ground(w,x,y,radius)
     for _,obj in ipairs(w.resources) do if near(obj,radius+24) then return false end end
     return true
 end
+function M.landmark_positions(w,seed)
+    seed=seed or random.new(w.seed):fork("exodus.art.eridan.surface.v1"):integer(1,2147483646)
+    return landmarks.compose(function(x,y,r)
+        return clear_ground(w,x,y,r)
+    end,seed)
+end
 function M.rasterize(w, checkpoint)
     checkpoint=checkpoint or function() end
     if w.planet and w.planet.biome=="frozen" then return glacier.rasterize(w,M.width,M.height,checkpoint) end
@@ -88,9 +94,7 @@ function M.rasterize(w, checkpoint)
     local canopy=field(rng:integer(1,2147483646),18,10,checkpoint)
     local pixels={}
     local scene_rng=rng:fork("landmarks")
-    local arch_x,arch_y,basin_x,basin_y=landmarks.compose(function(x,y,r)
-        return clear_ground(w,x,y,r)
-    end,seed)
+    local arch_x,arch_y,basin_x,basin_y,compact_arch=M.landmark_positions(w,seed)
     local function frames_landmark(x,y,size)
         -- Tall crowns cannot cover the visible portal or the lip of the falls.
         local top=y-size*.81
@@ -222,7 +226,7 @@ function M.rasterize(w, checkpoint)
     local water=landmarks.basin(paint,ellipse,basin_x,basin_y,scene_rng,checkpoint)
     checkpoint()
     -- Give the ruin its own visual stream; changing masonry does not move water.
-    if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng:fork("masonry")) end
+    if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng:fork("masonry"),compact_arch) end
     -- Scatter low silhouettes along both shoulders, keeping the trail centre,
     -- the portal, the falls and the guaranteed first pickup clear.
     local grass=rng:fork("eridan.trail.meadow.v1")
