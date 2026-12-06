@@ -243,16 +243,21 @@ e.drive(driven,-1,0)
 for i=1,30 do e.step(driven,1/30) end
 assert(driven.player.x==20)
 local viewport=require "presentation.viewport"
-local h_w,h_h=e.width/(2*viewport.zoom),e.height/(2*viewport.zoom)
-local cx,cy=viewport.follow(nil,nil,0,0,e.width,e.height,0)
+local field_w,field_h=viewport.aperture(e.width,e.height,viewport.safe_width(1280,720))
+local wide_w,wide_h=viewport.aperture(e.width,e.height,viewport.safe_width(1600,720))
+assert(field_w>e.width and field_h>e.height and wide_w>field_w and wide_h==field_h)
+local h_w,h_h=field_w/(2*viewport.zoom),field_h/(2*viewport.zoom)
+local cx,cy=viewport.follow(nil,nil,0,0,e.width,e.height,0,field_w,field_h)
 for i=0,20 do
-    local x,y=viewport.target(e.width*i/20,e.height*(20-i)/20,e.width,e.height)
+    local x,y=viewport.target(e.width*i/20,e.height*(20-i)/20,e.width,e.height,field_w,field_h)
     assert(x>=h_w and x<=e.width-h_w and y>=h_h and y<=e.height-h_h)
 end
-local same_x,same_y=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,0)
+local same_x,same_y=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,0,field_w,field_h)
 assert(cx==same_x and cy==same_y)
-local next_x=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,1/60)
+local next_x=viewport.follow(cx,cy,e.width,e.height,e.width,e.height,1/60,field_w,field_h)
 assert(next_x>cx and next_x<e.width-h_w)
+local wide_x=viewport.follow(cx,cy,0,0,e.width,e.height,0,wide_w,wide_h)
+assert(wide_x==wide_w/(2*viewport.zoom))
 local genesis=require "world.genesis"
 local a,b=genesis.catalog(4322),genesis.catalog(4322)
 assert(#a==3 and #a[1].planets==4)
