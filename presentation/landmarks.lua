@@ -61,9 +61,43 @@ function M.compose(clear,seed)
             if clear(c[1],c[2]-15,55) then x,y=c[1],c[2]; break end
         end
     end
+    if not x then
+        -- The authored composition can be saturated by seed-dependent cargo.
+        -- Search a wider set of visual sites before considering a compact one.
+        -- Keep the fallback pool and never move the pickup or landing point.
+        local count=12*5
+        for offset=0,count-1 do
+            local i=(offset+seed)%count
+            local cx,cy=137+(i%12)*23,78+floor(i/12)*23
+            if clear(cx,cy-24,53) and clear(cx,cy,45) then
+                x,y=cx,cy
+                break
+            end
+        end
+        if not x then
+            -- A compact guaranteed entrance remains as a last resort.
+            -- More than 13 mutually separated points ensure that distinct
+            -- pickups cannot cover all sites at once. All are away from ship.
+            for row=0,2 do
+                for column=0,5 do
+                    local cx,cy=164+column*63,78+row*32
+                    if clear(cx,cy,5) then return cx,cy,519,235,true end
+                end
+            end
+        end
+    end
     return x,y,519,235
 end
-function M.arch(paint,ellipse,x,y,rng)
+function M.arch(paint,ellipse,x,y,rng,compact)
+    if compact then
+        local paint_at,ellipse_at=paint,ellipse
+        paint=function(px,py,r,g,b,a)
+            paint_at(floor(x+(px-x)*.58+.5),floor(y+(py-y)*.58+.5),r,g,b,a)
+        end
+        ellipse=function(px,py,rx,ry,r,g,b,a)
+            ellipse_at(x+(px-x)*.58,y+(py-y)*.58,rx*.58,ry*.58,r,g,b,a)
+        end
+    end
     ellipse(x+8,y+7,63,18,14,20,16,.91)
     ellipse(x-7,y+6,53,22,126,104,61,.38)
     ellipse(x-2,y-14,51,29,53,113,102,.40)
