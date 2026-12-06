@@ -111,8 +111,16 @@ function M.restore(data,p,catalog)
         end
     end
     if data.ruin then
-        if not w.ruin or not ruins.restore(w.ruin,data.ruin) then return end
+        if not w.ruin or type(data.ruin)~="table" then return end
+        if data.ruin.observatory~=nil then
+            if not profile.observatory_available(p) then return end
+            ruins.enable_observatory(w.ruin,w.seed)
+        end
+        if not ruins.restore(w.ruin,data.ruin) then return end
         if w.ruin.retrieved then w.cargo,w.value=w.cargo+1,w.value+ruins.value end
+        if w.ruin.observatory and w.ruin.observatory.taken then
+            w.cargo,w.value=w.cargo+1,w.value+ruins.chart_value
+        end
     end
     if data.frozen_station~=nil then
         if not w.frozen_station or not frozen_station.restore(w.frozen_station,data.frozen_station) then return end
