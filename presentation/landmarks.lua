@@ -333,7 +333,16 @@ function M.basin(paint,ellipse,x,y,rng,checkpoint)
     local flow=x-29
     local bank=y-27
     ellipse(x-7,y+3,105,39,13,28,30,.89)
-    -- Fractured, layered shale above the pool. Leave a gap for the falls.
+    -- A continuous broken shelf joins the foreground faces. Keep the
+    -- silhouette inside the old bank so it does not invent a blocked route.
+    for side=-1,1,2 do
+        local edge=side<0 and x-118 or x+92
+        local near=flow+side*12
+        local mid=(edge+near)*.5
+        poly(paint,{{edge,bank-5},{mid,bank-10},{near,bank-7},
+            {near+side*2,bank+12},{mid,bank+17},{edge,bank+10}},
+            37,47,45,.85,salt+side)
+    end
     for i=0,10 do
         if i%3==0 then checkpoint() end
         local xx=x-99+i*18+rng:integer(-4,4)
@@ -341,21 +350,54 @@ function M.basin(paint,ellipse,x,y,rng,checkpoint)
         local width,height=rng:integer(19,31),rng:integer(15,27)
         local notch=xx>flow-13 and xx<flow+15
         if not notch then
-            local top={{xx-width,yy},{xx-width*.57,yy-height*.83},{xx+width*.29,yy-height},
-                {xx+width*.69,yy-height*.47},{xx+width*.73,yy-5},{xx-width*.05,yy+1}}
-            poly(paint,{{xx-width,yy},{xx-width*.03,yy-3},{xx+width*.73,yy-5},
-                {xx+width*.52,yy+10},{xx-width*.28,yy+14}},35,45,47,1,salt+i*5)
-            poly(paint,top,71+i%3*4,84+i%3*5,78+i%2*4,1,salt+i*7)
-            poly(paint,{{xx-width,yy},{xx-width*.57,yy-height*.83},{xx+width*.29,yy-height},
-                {xx+width*.22,yy-height+3},{xx-width*.51,yy-height*.73}},
-                115,126,112,.79,salt+i)
-            for k=1,2 do
-                local tx=xx-width*.47+k*width*.28
-                local ty=yy-height*.57+k*3
-                poly(paint,{{tx,ty},{tx+width*.61,ty-4},{tx+width*.55,ty-2},
-                    {tx+width*.07,ty+2}},30,40,44,.55)
+            local wet=max(0,1-math.abs(xx-flow)/58)
+            local stone=((salt+i*7)%11-5)*1.6
+            local skew=((salt+i*11)%7-3)*.65
+            local lx,cx,rx=xx-width,xx-width*.05,xx+width*.73
+            local ridge=xx+width*.24
+            local front={{lx,yy},{cx,yy+1},{rx,yy-5},{rx-width*.17,yy+10},
+                {cx-width*.24,yy+14},{lx+width*.18,yy+11}}
+            local top={{lx,yy},{xx-width*.57,yy-height*.83},{ridge,yy-height},
+                {xx+width*.69,yy-height*.47},{rx,yy-5},{cx,yy+1}}
+            poly(paint,front,52+stone-wet*12,60+stone-wet*5,54+stone+wet*8,1,salt+i*5)
+            poly(paint,{{lx,yy},{cx,yy+1},{cx-width*.24,yy+14},{lx+width*.18,yy+11}},
+                71+stone-wet*19,77+stone-wet*11,66+stone+wet*4,.88,salt+i*9)
+            poly(paint,top,91+stone-wet*15,103+stone-wet*6,89+stone+wet*5,1,salt+i*7)
+            poly(paint,{{ridge,yy-height},{xx+width*.69,yy-height*.47},{rx,yy-5},
+                {cx,yy+1},{cx+width*.20,yy-height*.46}},
+                63+stone-wet*12,79+stone-wet*5,76+stone+wet*5,.76,salt+i*12)
+            poly(paint,{{lx,yy},{xx-width*.57,yy-height*.83},{ridge,yy-height},
+                {ridge-width*.06,yy-height+3},{xx-width*.51,yy-height*.73}},
+                146+stone-wet*20,146+stone-wet*12,118+stone-wet*3,.74,salt+i)
+            -- Offset opposing mineral layers at the fracture; don't continue
+            -- the seam through the void between blocks.
+            for k=1,3 do
+                local cy=yy+1+k*2
+                local ax=lx+4+k
+                local bx=cx-3+skew
+                local ex=rx-5-k
+                poly(paint,{{ax,cy},{bx,cy+2},{ex,cy-4},{ex-2,cy-2},
+                    {bx,cy+3},{ax+2,cy+1}},25,35,38,.50+wet*.19)
+                if k<3 then
+                    poly(paint,{{ax+2,cy+1},{bx,cy+3},{ex-2,cy-2},
+                        {ex-3,cy-1},{bx,cy+4}},131-wet*19,137-wet*9,108+wet*4,.49)
+                end
             end
-            ellipse(xx-width*.42,yy-height*.49,width*.46,8,59,86,52,.51)
+            for k=1,2 do
+                local tx=xx-width*.59+k*width*.24
+                local ty=yy-height*.64+k*3+skew
+                poly(paint,{{tx,ty},{tx+width*.56,ty-4},{tx+width*.52,ty-2},
+                    {tx+width*.07,ty+2}},37,51,48,.56)
+            end
+            -- Moss occupies the shallower, drier shoulder instead of
+            -- crossing the water gap as a flat green overlay.
+            for k=1,3 do
+                local mx=xx-width*(.55-k*.13)+((salt+i*k)%5-2)
+                local my=yy-height*(.39+k*.07)+skew
+                local size=width*(.16+(salt+k*i)%7*.014)
+                ellipse(mx,my,size,2.4+k*.45,43,59,38,.62-wet*.27)
+                ellipse(mx-.7,my-.7,size*.78,1.3+k*.25,102,115,63,.51-wet*.25)
+            end
         end
     end
     for yy=y-31,y+34 do
