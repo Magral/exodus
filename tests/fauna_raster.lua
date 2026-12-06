@@ -6,7 +6,8 @@ local function sample(p,x,y)
 end
 local forest=actors.rasterize("fauna")
 local ice=actors.rasterize("ice_fauna")
-for _,entry in ipairs({{"fauna",forest},{"ice_fauna",ice}}) do
+local sentinel=actors.rasterize("forest_sentinel")
+for _,entry in ipairs({{"fauna",forest},{"ice_fauna",ice},{"forest_sentinel",sentinel}}) do
     local kind,pixels=entry[1],entry[2]
     assert(#pixels==size*size*4 and pixels==actors.rasterize(kind))
     local _,_,_,edge=sample(pixels,0,0)
@@ -22,5 +23,10 @@ end
 local fr,fg,fb=sample(forest,48,54)
 local ir,ig,ib=sample(ice,48,54)
 assert(fr>fb and ib>ir)
-assert(forest~=ice)
+assert(forest~=ice and sentinel~=forest and sentinel~=ice)
+local difference=0
+for i=4,#forest,4 do
+    if (forest:byte(i)>127)~=(sentinel:byte(i)>127) then difference=difference+1 end
+end
+assert(difference>400,"sentinel silhouette too similar")
 print("EXODUS: fauna raster OK")

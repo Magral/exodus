@@ -1394,11 +1394,12 @@ local function artwork(self,texture,x,y,w,h,tint)
 end
 
 local cargo_ids={"cargo_mineral","cargo_metal","cargo_flora"}
-local actor_ids={"ship","suit","fauna","ground_shadow",cargo_ids[1],cargo_ids[2],cargo_ids[3]}
--- A sector has one active fauna preset. Replace its pixels in the existing
--- slot so switching planets cannot exhaust the GUI's fixed texture budget.
+local actor_ids={"ship","suit","fauna","forest_sentinel","ground_shadow",cargo_ids[1],cargo_ids[2],cargo_ids[3]}
+-- The primary fauna slot switches per biome. A separate sentinel slot is
+-- populated only for forest sectors and reused across later landings.
 local function actor_source(self,id)
     if id=="fauna" and self.world.ice_shelves then return "ice_fauna" end
+    if id=="forest_sentinel" and self.world.ice_shelves then return nil end
     return id
 end
 local function actor_needs_upload(self,id,source)
@@ -1409,7 +1410,7 @@ local function prepare_art(self,payload)
     self.art_actors=self.art_actors or {}
     for _,id in ipairs(actor_ids) do
         local source=actor_source(self,id)
-        if actor_needs_upload(self,id,source) then
+        if source and actor_needs_upload(self,id,source) then
             local tex=self.art_actors[id] or dynamic.new(id,actors.size,actors.size,{flip_vertically=false})
             assert(dynamic.upload(tex,payload[id],source), "could not upload " .. source)
             self.art_actors[id]=tex
@@ -1627,8 +1628,8 @@ draw_world=function(self)
                 probe(self,"FAUNA CRAWLER ART atlas=ice_life")
             end
         else
-            sprite=artwork(self,"fauna",0,0,sentinel and 49 or 37+i%3*3,
-                sentinel and 39 or 33+i%3*3,sentinel and color(.72,.86,1) or nil)
+            sprite=artwork(self,sentinel and "forest_sentinel" or "fauna",0,0,sentinel and 49 or 37+i%3*3,
+                sentinel and 39 or 33+i%3*3)
         end
         self.enemies[i]={
             warning=warning,
@@ -2164,7 +2165,7 @@ local function prepare_landing(self,w,restored)
         local result={}
         for _,id in ipairs(actor_ids) do
             local source=actor_source(self,id)
-            if actor_needs_upload(self,id,source) then
+            if source and actor_needs_upload(self,id,source) then
                 coroutine.yield()
                 result[id]=actors.rasterize(source)
             end
