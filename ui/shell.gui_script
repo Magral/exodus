@@ -304,7 +304,7 @@ draw_workshop=function(self)
     rect(self,640,membrane_ready and 351 or 405,854,membrane_ready and 257 or 360,color(.075,.13,.17))
     rect(self,640,membrane_ready and 479 or 584,854,2,color(.28,.65,.65))
     text(self,640,membrane_ready and 445 or 529,"СТЫКОВОЧНЫЙ ЗАХВАТ",1.17,WHITE)
-    text(self,640,membrane_ready and 408 or 481,"Стыковка на 28% быстрее",.91,GREEN)
+    text(self,640,membrane_ready and 408 or 481,"Время стыковки: −28%",.91,GREEN)
     if not membrane_ready then text(self,640,443,"Занимает одно место в рюкзаке",.91,AMBER) end
     text(self,640,membrane_ready and 379 or 392,"Чертёж разблокирует первый доставленный архив.",.73,MUTED)
     text(self,640,356,"Деталь остаётся после переработки груза «Материалы».",.71,MUTED)
@@ -438,20 +438,28 @@ map=function(self,selected)
     if self.system_index==mission_system and self.planet_index==mission_planet then
         text(self,965,306,"ЦЕЛЬ ПОЛЕВОГО ЖУРНАЛА",.57,AMBER)
     end
-    local status=planet.landable and "Высадка разрешена" or "Есть данные сканера. Маршрут высадки не открыт."
-    local rig,scout,guard=profile.cargo_rig(self.profile),profile.scout_rig(self.profile),profile.guard_rig(self.profile)
-    local field_clamp=profile.clamp_installed(self.profile)
-    local membrane=profile.membrane_installed(self.profile) and expedition.membrane_allowed(planet)
-    if planet.landable and (not planet.starter or rig or scout or guard or field_clamp) then
-        local speed,delay=expedition.flight_conditions(planet,rig,scout)
-        if profile.survey_enabled(self.profile) then delay=delay*expedition.survey_extract_factor end
-        if field_clamp then delay=delay*expedition.clamp_extract_factor end
-        status=string.format("Скорость: %d%%  ·  Груз: %d мест  ·  Стыковка: %.1f с",
-            math.floor(speed/148*100+.5),expedition.cargo_capacity(rig,scout,guard,field_clamp or membrane),delay)
-        if guard then status=status.."  ·  Щит: 75" end
-        if membrane then status=status.."  ·  Вкладыш" end
+    if planet.landable then
+        local p=self.profile
+        local flight=expedition.flight_loadout(planet,profile.survey_enabled(p),profile.cargo_rig(p),
+            profile.scout_rig(p),profile.guard_rig(p),profile.clamp_installed(p),profile.membrane_installed(p))
+        local speed=math.floor(flight.speed/148*100+.5)
+        local tiles={{"СКОРОСТЬ",speed.."%"},{"ГРУЗ",flight.capacity.." мест"},
+            {"ЩИТ",tostring(flight.shield_limit)},{"СТЫКОВКА",string.format("%.2f с",flight.extract_time)}}
+        for index,tile in ipairs(tiles) do
+            local x=648+(index-1)*150
+            rect(self,x,272,143,45,color(.080,.151,.184))
+            text(self,x,281,tile[1],.48,MUTED)
+            text(self,x,263,tile[2],.70,WHITE)
+        end
+        local gear=flight.membrane and "Вкладыш активен на этой планете" or nil
+        local equipped=profile.membrane_installed(p)
+        if equipped and not flight.membrane then gear="Вкладыш на этой планете не действует" end
+        self.notice=text(self,875,239,gear or "",.55,MUTED)
+        probe(self,"FLIGHT PLAN id=%s speed=%d slots=%d shield=%d docking=%.2f membrane=%s",
+            planet.id,speed,flight.capacity,flight.shield_limit,flight.extract_time,tostring(flight.membrane))
+    else
+        self.notice=text(self,875,272,"Есть данные сканера. Маршрут высадки не открыт.",.68,MUTED)
     end
-    self.notice=text(self,875,272,status,.68,color(.64,.79,.80))
     if planet.landable then
         button(self,810,200,270,"Высадиться",function() landing(self) end)
     else
