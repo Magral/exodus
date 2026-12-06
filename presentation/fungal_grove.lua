@@ -15,14 +15,16 @@ local function cap(paint,cx,cy,rx,ry,seed,warm)
                 local top=v < .14+u*.16
                 local rim=unit(1-abs(v-(.14+u*.16)) * 14)
                 local flecks=(x*31+y*11+seed*17)%19
-                local grain=(flecks-9)*.95
+                local grain=(flecks-9)*1.25
                 local curve=unit(.53+.43*(-v)+.15*(-u)+ribs)
-                local under=sin((u/(.20+abs(v)))*22+seed)*9
+                local under=sin((u/(.20+abs(v)))*30+seed)*13
+                local spot=(x*31+y*11+seed)%29<3 and unit((-v+.6)*.8)*26 or 0
+                local sheen=unit(1-abs(v+.44+u*.36)*5)*unit(1-u*u)
                 local rr,gg,bb
                 if top then
-                    rr=92+curve*100+warm*11+rim*15+grain
-                    gg=42+curve*49+warm*16+rim*10+grain*.66
-                    bb=36+curve*36+warm*5+grain*.51
+                    rr=92+curve*104+warm*11+rim*21+grain+spot+23*sheen
+                    gg=42+curve*49+warm*16+rim*15+grain*.66+spot*.7+19*sheen
+                    bb=36+curve*36+warm*5+grain*.51+spot*.43+11*sheen
                 else
                     local lip=unit(1-(root-v)*5)
                     rr,gg,bb=68+36*lip+under+rim*18,49+24*lip+under*.55+rim*16,32+under*.34+rim*10
@@ -34,8 +36,23 @@ local function cap(paint,cx,cy,rx,ry,seed,warm)
 end
 
 function M.draw(paint,ellipse,x,y,size,seed)
-    -- Low contact shadows below the log and its three separate crowns.
+    -- Contact shadows and exposed roots connect the taller crowns to the bank.
     ellipse(x+4,y+1,size*.64,size*.17,8,15,12,.87)
+    for i=1,5 do
+        local sign=i%2==0 and 1 or -1
+        local length=size*(.17+.028*i)
+        local ox=x+sign*size*(.17+.033*i)
+        local oy=y+i*.58-2
+        for t=0,floor(length) do
+            local q=t/length
+            local rx=floor(ox+sign*t)
+            local ry=floor(oy+size*(.09+.02*i)*q*q+sin(q*3+i)*1.2)
+            local bark=sin(rx*1.12+ry*.69+seed)*8
+            paint(rx,ry+1,19,23,17,.75*(1-q*.59))
+            paint(rx,ry,71+bark,54+bark,36+bark*.6,.91*(1-q*.55))
+            if q<.63 then paint(rx,ry-1,104+bark,82+bark,53+bark*.7,.68*(1-q)) end
+        end
+    end
     for xx=floor(x-size*.54),floor(x+size*.54) do
         local u=(xx-x)/(size*.54)
         local width=max(.1,1-u*u)
@@ -47,19 +64,19 @@ function M.draw(paint,ellipse,x,y,size,seed)
             paint(xx,yy,rr-moss*13,gg+moss*44,bb+moss*4,.94)
         end
     end
-    for i,layout in ipairs({{-.26,.18,.24},{.27,.23,.26},{.02,.37,.36}}) do
+    for i,layout in ipairs({{-.19,.52,.36},{.27,.34,.29},{-.34,.22,.21},{.15,.17,.22}}) do
         local drift=((seed%9)-4)*.009*i
         local stem=x+size*(layout[1]+drift)
         local height=size*layout[2]
         local top=y-height
-        local lean=size*(i-2)*.07
+        local lean=size*(i-2)*.065
         for yy=floor(top),floor(y-1) do
             local t=unit((y-yy)/height)
             local ax=stem+lean*t*t
-            local width=size*(.035-.016*t)
+            local width=size*(.045-.025*t)
             for xx=floor(ax-width-1),floor(ax+width+1) do
                 local v=(xx-ax)/max(.5,width)
-                local l=unit(.81-v*.30+sin(yy*1.83+seed)*.10)
+                local l=unit(.78-v*.38+sin(yy*1.83+seed)*.12)
                 paint(xx,yy,63+54*l,49+40*l,33+26*l,unit((1.27-abs(v))*2))
             end
         end

@@ -1034,7 +1034,8 @@ local function refresh(self,dt)
     if moved then self.actor_facing=px>self.actor_x and 1 or -1 end
     self.actor_x=px
     local figure=ps*(w.ice_shelves and 1 or 1.20)
-    place(self.player,px,py,figure,0,3)
+    -- Offset the larger matte drawing so its boots keep the existing ground contact.
+    place(self.player,px,py,figure,0,7)
     gui.set_scale(self.player,vmath.vector3(figure*self.actor_facing,figure,1))
     place(self.player_shadow,px,py,ps,3,-11)
     for i,r in ipairs(w.resources) do
@@ -1641,8 +1642,8 @@ draw_world=function(self)
     gui.set_inner_radius(self.chill_halo,19)
     gui.set_perimeter_vertices(self.chill_halo,18)
     gui.set_enabled(self.chill_halo,false)
-    self.player_shadow=artwork(self,"ground_shadow",0,0,41,16)
-    self.player=artwork(self,"suit",0,0,54,58)
+    self.player_shadow=artwork(self,"ground_shadow",0,0,46,16)
+    self.player=artwork(self,"suit",0,0,62,67)
     self.shot=disc(self,17,color(.99,.75,.28,.8))
     gui.set_inner_radius(self.shot,5)
     gui.set_perimeter_vertices(self.shot,12)
