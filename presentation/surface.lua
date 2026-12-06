@@ -223,6 +223,21 @@ function M.rasterize(w, checkpoint)
     checkpoint()
     -- Give the ruin its own visual stream; changing masonry does not move water.
     if arch_x then landmarks.arch(paint,ellipse,arch_x,arch_y,scene_rng:fork("masonry")) end
+    -- Scatter low silhouettes along both shoulders, keeping the trail centre,
+    -- the portal, the falls and the guaranteed first pickup clear.
+    local grass=rng:fork("eridan.trail.meadow.v1")
+    for group=1,36 do
+        if group==19 then checkpoint() end
+        local x=grass:integer(43,M.width-22)
+        local side=group%2==0 and 1 or -1
+        local y=floor(trail_y[x])+side*grass:integer(19,46)
+        local size=grass:integer(9,21)
+        local near_water=((x-basin_x)/116)^2+((y-basin_y+15)/62)^2<1
+        if not near_water and not frames_landmark(x,y,size*1.45) and clear_ground(w,x,y,size*1.35) then
+            local light=unit(1-abs(x*.64+y-232)/100)*.70+.14
+            understory.trail_clump(paint,ellipse,x,y,size,light,grass:fork("clump."..group))
+        end
+    end
     local props={}
     for i=1,372 do
         local x,y=rng:integer(5,M.width-5),rng:integer(2,M.height-2)

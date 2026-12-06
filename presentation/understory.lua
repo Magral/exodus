@@ -42,4 +42,39 @@ function M.rasterize(seed,warm)
     for i=1,M.size*M.size do pixels[i]=cells[i] or "\0\0\0\0" end
     return table.concat(pixels)
 end
+-- Mid-height meadow groups break the edge of the trail into lit and shaded
+-- silhouettes. Stems and seed heads remain surface pixels, not gameplay nodes.
+function M.trail_clump(paint,ellipse,x,y,size,light,rng)
+    ellipse(x+size*.22,y+1,size*.64,size*.20,11,25,17,.63)
+    local warm=light>.56
+    local rr,gg,bb=warm and 124 or 56,warm and 130 or 96,warm and 56 or 49
+    for i=1,rng:integer(9,14) do
+        local root=x+rng:integer(-floor(size*.47),floor(size*.47))
+        local base=y+rng:integer(-2,3)
+        local height=rng:float(.42,1.12)*size
+        local lean=rng:float(-.64,.74)*height
+        local head=rng:integer(1,4)==1
+        local tint=rng:float(.65,1.14)+light*.22
+        local previous=floor(root)
+        for t=0,floor(height) do
+            local progress=t/height
+            local xx=floor(root+lean*progress*progress)
+            local yy=base-t
+            local glow=tint*(.58+.47*progress)
+            paint(xx,yy,rr*glow,gg*glow,bb*glow,.90)
+            if xx~=previous then paint(previous,yy,rr*glow,gg*glow,bb*glow,.42) end
+            if t%4==1 and progress>.22 and progress<.75 then
+                local spread=(i%2==0 and 1 or -1)*(1+size*.12)
+                for k=1,floor(math.abs(spread)) do
+                    local direction=spread>0 and 1 or -1
+                    paint(xx+k*direction,yy-floor(k*.65),rr*glow*1.10,gg*glow*1.13,bb*glow,.78)
+                end
+            end
+            previous=xx
+        end
+        if head then
+            ellipse(previous,base-floor(height),1.25,2.1,rr+36,gg+23,bb+7,.83)
+        end
+    end
+end
 return M
