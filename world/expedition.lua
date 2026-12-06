@@ -220,6 +220,34 @@ local function territorial_enemy(e,p,threat,dt,d,shelves)
     return dist2(p,e)
 end
 
+local function move_drifter(w,e,dt)
+    local shelves=w.ice_shelves
+    local threat,danger=nil,92^2
+    -- A nearby wind-up is a transient disturbance, not a predator attack.
+    -- Shelves screen the disturbance; outside it the same animal goes home.
+    if shelves then
+        for _,other in ipairs(w.enemies) do
+            if other.family=="warden" and other.hp>0 and other.windup then
+                local d=dist2(e,other)
+                if d<danger and navigation.clear_segment(shelves,e.x,e.y,other.x,other.y) then
+                    threat,danger=other,d
+                end
+            end
+        end
+    end
+    e.fleeing_warden=threat~=nil or nil
+    local p=w.player
+    if not threat and dist2(p,e)<=115^2
+        and (not shelves or navigation.clear_segment(shelves,e.x,e.y,p.x,p.y)) then threat=p end
+    if threat then
+        local dx,dy=e.x-threat.x,e.y-threat.y
+        if dx==0 and dy==0 then dx=1 end
+        move(e,clamp(e.x+dx*3,20,M.width-20),clamp(e.y+dy*3,20,M.height-20),e.speed*1.35,dt,shelves)
+    else
+        move(e,e.home.x,e.home.y,e.speed*.40,dt,shelves)
+    end
+end
+
 function M.step(w, dt)
     if w.outcome then return end
     local p = w.player
@@ -282,6 +310,7 @@ function M.step(w, dt)
             collect(w,echo)
         end
     end
+    local have_drifters
     for _,e in ipairs(w.enemies) do
         if e.hp > 0 then
             if e.chill then
@@ -290,16 +319,7 @@ function M.step(w, dt)
             end
             local d=dist2(p,e)
             if e.family=="drifter" then
-                -- Skittish fauna retreat from the suit and are never auto-targeted.
-                if d<=115^2 then
-                    local dx,dy=e.x-p.x,e.y-p.y
-                    if dx==0 and dy==0 then dx=1 end
-                    local x=clamp(e.x+dx*3,20,M.width-20)
-                    local y=clamp(e.y+dy*3,20,M.height-20)
-                    move(e,x,y,e.speed*1.35,dt,w.ice_shelves)
-                else
-                    move(e,e.home.x,e.home.y,e.speed*.40,dt,w.ice_shelves)
-                end
+                have_drifters=true
             elseif e.family then
                 d=territorial_enemy(e,p,w.threat,dt,d,w.ice_shelves)
             else
@@ -318,6 +338,13 @@ function M.step(w, dt)
                 and (not w.ice_shelves or navigation.clear_segment(w.ice_shelves,e.x,e.y,p.x,p.y)) then
                 nearest,best=e,d
             end
+        end
+    end
+    -- Read hostile wind-ups after all wardens advance for this tick, so
+    -- a drifter's response does not depend on its index relative to a warden.
+    if have_drifters then
+        for _,e in ipairs(w.enemies) do
+            if e.family=="drifter" and e.hp>0 then move_drifter(w,e,dt) end
         end
     end
     if nearest and p.cooldown <= 0 and p.hp>0 then

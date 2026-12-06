@@ -388,6 +388,30 @@ assert(predator.windup and fauna.player.shield==exp.max_shield)
 for _=1,24 do exp.step(fauna,1/30) end
 assert(fauna.player.shield<exp.max_shield)
 
+-- A live warden startles a drifter in the same tick, even if its slot is later.
+-- The suit is out of the drifter's own avoidance range; shelves screen both.
+local function drifter_encounter(shelf,reverse)
+    local run=exp.new(7,ice)
+    local guard,animal=run.enemies[1],run.enemies[2]
+    run.enemies=reverse and {animal,guard} or {guard,animal}
+    run.ice_shelves=shelf and {{x=434,y=255,r=18}} or {}
+    run.player.x,run.player.y,run.player.cooldown=360,255,1
+    guard.x,guard.y,guard.home=395,255,{x=395,y=255}
+    animal.x,animal.y,animal.home=480,255,{x=480,y=255}
+    exp.step(run,1/30)
+    assert(guard.windup and animal.hp>0 and not run.shot)
+    return run,guard,animal
+end
+local free,guard,animal=drifter_encounter(false,false)
+local _,_,reordered=drifter_encounter(false,true)
+assert(animal.x>480 and animal.x==reordered.x and animal.fleeing_warden)
+local _,_,screened=drifter_encounter(true,true)
+assert(screened.x==480 and not screened.fleeing_warden)
+local retreated=animal.x
+guard.windup,guard.x=nil,320
+exp.step(free,1/30)
+assert(animal.x<retreated and not animal.fleeing_warden)
+
 print("EXODUS: Lua regression OK")
 
 -- An ice checkpoint resumes the same route, cargo and suit conditions.
