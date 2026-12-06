@@ -68,25 +68,32 @@ function M.rasterize(world,width,height,checkpoint)
                 local dx,dy=x-s.x,y-s.y
                 local d=dx*dx+dy*dy
                 if d<s.rr then
-                    -- The fall-off exactly follows the physical disc. Only
-                    -- the material within it changes to angular blue ice.
                     local u=(dx*s.ix-dy*s.iy)*s.inv
                     local v=(dx*s.iy+dy*s.ix)*s.inv
                     local radial=d/s.rr
-                    local welt=unit((radial-.73)*4.8)
-                    local bevel=unit(1.15-(u+v)*.68)
-                    local facet=u+v*.78>-.28 and (u-v*.55>0 and .73 or .91) or 1.14
-                    local ribs=sin(v*22+u*5+s.band)*(.35+abs(u)*.46)
-                    local fissure=unit(1-abs(u+.21+sin(v*5+s.band)*.11)*19) * (1-welt)
-                    local relief=facet*(31+bevel*37)+ribs*19+shade*.32
-                    local blue=110+relief-fissure*45
-                    local ice_r=29+relief*.76-fissure*25
-                    local ice_g=76+relief-fissure*39
-                    local edge=welt*(.58+.42*bevel)
-                    local hard=unit((1-radial)*9)
-                    r=mix(r,ice_r,hard)+edge*29
-                    g=mix(g,ice_g,hard)+edge*32
-                    b=mix(b,blue,hard)+edge*34
+                    -- The visible slab has a broken angular crown and a sheared face.
+                    -- Frost still marks the full collision footprint; only its material changes.
+                    local crown=max(-.68+u*.16, -.84-u*.39)
+                    local toe=min(.72+u*.28,.98-u*.56)
+                    local side=.84-abs(u+v*.17)
+                    local slab=unit(min(side,v-crown,toe-v)*12)
+                    local seam=v+u*.27
+                    local ledge=-.16+u*.08+max(0,u+.19)*.17
+                    local lip=unit(1-abs(seam-ledge)*17)*slab
+                    local top=unit((ledge-seam)*15+.36)
+                    local plane=u+v*.58>-.12 and .80 or 1.08
+                    local grain=sin(seam*25+s.band)
+                    local crack=unit(1-abs(u+.25+max(0,v+.23)*.46)*24)*slab
+                    local snow=unit((crown+.20-v)*10)*slab
+                    local face=plane*(20+grain*7)+shade*.22
+                    local r_ice=mix(28+face,111+face,top)+snow*51+lip*20-crack*24
+                    local g_ice=mix(68+face,156+face,top)+snow*36+lip*31-crack*33
+                    local b_ice=mix(101+face,175+face,top)+snow*33+lip*36-crack*33
+                    local ground=unit((1-radial)*9)
+                    local packed=ground*(1-slab)
+                    r=mix(mix(r,89+shade*.36,packed*.66),r_ice,slab)
+                    g=mix(mix(g,135+shade*.36,packed*.66),g_ice,slab)
+                    b=mix(mix(b,162+shade*.36,packed*.66),b_ice,slab)
                 elseif d<(s.r+3)^2 then
                     -- A narrow decorative contact shadow is not a collider.
                     local border=(s.r+3)^2
