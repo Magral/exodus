@@ -699,6 +699,12 @@ tap 640 125
 wait_log "SURVEY LAB owned=true active=true credits=$reduced" 2
 tap 1000 125
 wait_log "SPECIALIZATION VIEW id=Штатный scout=true cargo=false"
+wait_log "SPECIALIZATION PREVIEW planet=1:4 id=scout speed=115 slots=6 shield=50 docking=1.88"
+sleep .35
+tap 1002 566
+wait_log "SPECIALIZATION PREVIEW planet=1:2 id=scout speed=131 slots=6 shield=50 docking=2.50"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-ice-kit-preview.png"
 tap 278 319
 wait_log "SPECIALIZATION SELECT id=scout credits=$reduced"
 wait_log "SPECIALIZATION VIEW id=Следопыт scout=true cargo=false"

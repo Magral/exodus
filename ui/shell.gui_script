@@ -373,6 +373,20 @@ draw_workshop=function(self)
     probe(self,"WORKSHOP VIEW owned=%s installed=%s parts=%d credits=%d",
         tostring(built),tostring(installed),parts,credits)
 end
+-- Read-only preview: the currently installed scanner and accessories
+-- are shared by all hypothetical suits and the actual orbital briefing.
+local function planned_flight(p,planet,kit)
+    return expedition.flight_loadout(planet,profile.survey_enabled(p),
+        kit==nil and profile.cargo_rig(p) or kit=="cargo",
+        kit==nil and profile.scout_rig(p) or kit=="scout",
+        kit==nil and profile.guard_rig(p) or kit=="guard",
+        profile.clamp_installed(p),profile.membrane_installed(p))
+end
+local function speed_percent(flight) return math.floor(flight.speed/148*100+.5) end
+local function slot_text(n)
+    return n .. (n==1 and " место" or n>=2 and n<=4 and " места" or " мест")
+end
+
 draw_specialization=function(self)
     frame(self,"СПЕЦИАЛИЗАЦИЯ")
     local cargo,scout=profile.cargo_rig(self.profile),profile.scout_rig(self.profile)
@@ -380,7 +394,26 @@ draw_specialization=function(self)
     local signal=self.profile.eridan_signal_done==true
     local thermal=signal and self.profile.eridan_thermal_done==true
     local title=cargo and "Экспедитор" or scout and "Следопыт" or guard and "Авангард" or "Штатный"
-    text(self,640,567,"Текущий комплект: "..title,.92,GREEN)
+    local forest,ice=self.catalog[1].planets[4],self.catalog[1].planets[2]
+    local planet=self.specialization_preview==ice.id and ice or forest
+    local actual=planned_flight(self.profile,planet)
+    local standard=planned_flight(self.profile,planet,"standard")
+    text(self,640,579,"Текущий комплект: "..title,.83,GREEN)
+    text(self,640,557,string.format("%d%% · %s · щит %d · %.2f с",speed_percent(actual),
+        slot_text(actual.capacity),actual.shield_limit,actual.extract_time),.60,MUTED)
+    for i,world in ipairs({forest,ice}) do
+        local selected=world.id==planet.id
+        local x=i==1 and 278 or 1002
+        if selected then
+            rect(self,x,566,216,57,color(.078,.22,.23))
+            text(self,x,566,world.name,.78,GREEN)
+        else
+            button(self,x,566,216,world.name,function()
+                self.specialization_preview=world.id
+                draw_specialization(self)
+            end)
+        end
+    end
     local notice=text(self,640,203,"Бесплатная смена между вылазками · сканер и оружие сохраняются",.73,MUTED)
     local function choose(id)
         local candidate=profile.select_specialization(self.profile,id)
@@ -392,12 +425,19 @@ draw_specialization=function(self)
         probe(self,"SPECIALIZATION SELECT id=%s credits=%d",id,candidate.credits)
         draw_specialization(self)
     end
-    local function card(x,name,speed,cargo_text,open,active,requirement,id)
+    local function card(x,name,open,active,requirement,id)
+        local flight=planned_flight(self.profile,planet,id)
         rect(self,x,399,338,280,active and color(.099,.21,.23) or color(.075,.13,.17))
         rect(self,x,537,338,2,active and GREEN or color(.28,.65,.65))
         text(self,x,490,name,1.10,WHITE)
-        text(self,x,442,speed,.86,(id=="scout" or id=="guard") and GREEN or AMBER)
-        text(self,x,405,cargo_text,.86,id=="cargo" and GREEN or AMBER)
+        local function metric(xx,y,label,value,delta)
+            text(self,xx,y+12,label,.53,MUTED)
+            text(self,xx,y-10,value,.84,delta>0 and GREEN or delta<0 and AMBER or WHITE)
+        end
+        metric(x-77,443,"СКОРОСТЬ",speed_percent(flight).."%",flight.speed-standard.speed)
+        metric(x+77,443,"ГРУЗ",slot_text(flight.capacity),flight.capacity-standard.capacity)
+        metric(x-77,385,"ЩИТ",tostring(flight.shield_limit),flight.shield_limit-standard.shield_limit)
+        metric(x+77,385,"СТЫКОВКА",string.format("%.2f с",flight.extract_time),standard.extract_time-flight.extract_time)
         if active then
             text(self,x,319,"УСТАНОВЛЕН",.79,GREEN)
         elseif open then
@@ -405,10 +445,12 @@ draw_specialization=function(self)
         else
             text(self,x,319,requirement,.69,MUTED)
         end
+        probe(self,"SPECIALIZATION PREVIEW planet=%s id=%s speed=%d slots=%d shield=%d docking=%.2f",planet.id,id,
+            speed_percent(flight),flight.capacity,flight.shield_limit,flight.extract_time)
     end
-    card(278,"СЛЕДОПЫТ","Скорость +15%","6 мест вместо 8",signal,scout,"После «Сверки сигнала»","scout")
-    card(640,"ЭКСПЕДИТОР","Скорость ниже на 12%","10 мест вместо 8",thermal,cargo,"После «Термоследа»","cargo")
-    card(1002,"АВАНГАРД","Щит: 75 вместо 50","5 мест вместо 8",thermal and self.profile.guardian_core_logged==true,guard,"После доставки ядра","guard")
+    card(278,"СЛЕДОПЫТ",signal,scout,"После «Сверки сигнала»","scout")
+    card(640,"ЭКСПЕДИТОР",thermal,cargo,"После «Термоследа»","cargo")
+    card(1002,"АВАНГАРД",thermal and self.profile.guardian_core_logged==true,guard,"После доставки ядра","guard")
     if cargo or scout or guard then
         button(self,822,125,351,"Вернуть штатный комплект",function() choose("standard") end)
     end
@@ -483,10 +525,9 @@ map=function(self,selected)
     end
     if planet.landable then
         local p=self.profile
-        local flight=expedition.flight_loadout(planet,profile.survey_enabled(p),profile.cargo_rig(p),
-            profile.scout_rig(p),profile.guard_rig(p),profile.clamp_installed(p),profile.membrane_installed(p))
-        local speed=math.floor(flight.speed/148*100+.5)
-        local tiles={{"СКОРОСТЬ",speed.."%"},{"ГРУЗ",flight.capacity.." мест"},
+        local flight=planned_flight(p,planet)
+        local speed=speed_percent(flight)
+        local tiles={{"СКОРОСТЬ",speed.."%"},{"ГРУЗ",slot_text(flight.capacity)},
             {"ЩИТ",tostring(flight.shield_limit)},{"СТЫКОВКА",string.format("%.2f с",flight.extract_time)}}
         for index,tile in ipairs(tiles) do
             local x=648+(index-1)*150
