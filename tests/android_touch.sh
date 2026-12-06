@@ -168,6 +168,23 @@ swipe() {
     read -r bx by < <(point "$2" 355)
     adb shell input touchscreen swipe "$ax" "$ay" "$bx" "$by" "$3"
 }
+open_journal_orbit() {
+    local target=$1
+    local expected="JOURNAL ROUTE planet=1:2 target=$target"
+    # The probe can log the new screen before the emulator has presented it.
+    sleep .35
+    focused_game || report_error "Lost game focus before opening the $target orbit"
+    tap 826 113
+    if ! wait_marker "$expected" 1 8; then
+        focused_game || report_error "Lost game focus while opening the $target orbit"
+        ! grep -Fq 'EXODUS TOUCH MAP' "$log" ||
+            report_error "The notebook did not open the expected $target orbit"
+        tap 826 113
+        wait_log "$expected"
+    fi
+    wait_log "PLANET system=1 orbit=2 landable=true"
+    sleep .35
+}
 land() {
     if focused_game; then tap 640 225; fi
     if ! wait_marker "MAP" 1 9; then
@@ -717,19 +734,7 @@ done
 start_phase landscape-16x9-echo 540x960 960 540 "READY credits=163 expeditions=3 module=pulse"
 tap 1073 265
 wait_log "FIELD JOURNAL stage=3"
-# The probe can log the new screen before the emulator has presented it.
-sleep .35
-focused_game || report_error "Lost game focus before opening the Echo route"
-tap 826 113
-if ! wait_marker "JOURNAL ROUTE planet=1:2 target=echo" 1 8; then
-    focused_game || report_error "Lost game focus while opening the Echo route"
-    ! grep -Fq 'EXODUS TOUCH MAP' "$log" ||
-        report_error "The notebook did not open the expected Echo orbit"
-    tap 826 113
-    wait_log "JOURNAL ROUTE planet=1:2 target=echo"
-fi
-wait_log "PLANET system=1 orbit=2 landable=true"
-sleep .35
+open_journal_orbit echo
 tap 810 200
 wait_log "LANDED seed=1636322743 planet=1:2 biome=frozen" 1 40
 wait_log "ICE ECHO POSITION x=1028 y=260"
@@ -775,9 +780,11 @@ finish_probe
 start_phase landscape-16x9-echo-banked 540x960 960 540 "READY credits=$echo_balance expeditions=4 module=pulse"
 tap 1073 265
 wait_log "FIELD JOURNAL stage=4"
-tap 826 113
-wait_log "JOURNAL ROUTE planet=1:2 target=pressure"
-wait_log "PLANET system=1 orbit=2 landable=true"
+open_journal_orbit pressure
 adb exec-out screencap -p > "$reports/$phase-pressure-route.png"
+tap 810 200
+wait_log "LANDED seed="
+wait_log "PRESSURE NAV objective=station"
+adb exec-out screencap -p > "$reports/$phase-pressure-radar.png"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner and Echo'
