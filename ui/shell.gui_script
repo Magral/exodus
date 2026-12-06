@@ -338,9 +338,13 @@ draw_field_journal=function(self)
         end)
     elseif stage==5 then
         local chart=self.profile.chart_logged==true
+        local relay=self.profile.relay_logged==true
+        local ice_planet=self.catalog[1].planets[2]
         probe(self,"OBSERVATORY JOURNAL banked=%s",tostring(chart))
-        text(self,640,161,chart and "КАРТА НЕБА НА БОРТУ · ОБСЕРВАТОРИЯ ИЗУЧЕНА"
-            or "ПОСЛЕ МЕМБРАНЫ · ЛЕСНАЯ ОБСЕРВАТОРИЯ",.65,chart and GREEN or AMBER)
+        if chart then probe(self,"RELAY JOURNAL banked=%s",tostring(relay)) end
+        text(self,640,161,relay and "ЗАПИСЬ РЕТРАНСЛЯТОРА ДОСТАВЛЕНА · СИСТЕМА БЫЛА ЕДИНОЙ"
+            or chart and "КАРТА НЕБА УКАЗЫВАЕТ НА РЕТРАНСЛЯТОР ЭРИДАНА II"
+            or "ПОСЛЕ МЕМБРАНЫ · ЛЕСНАЯ ОБСЕРВАТОРИЯ",.65,relay and GREEN or AMBER)
         if profile.observatory_available(self.profile) and not self.profile.active then
             button(self,313,113,222,"На корабль",function() ship(self) end)
             button(self,610,113,322,"К лесной обсерватории",function()
@@ -352,6 +356,15 @@ draw_field_journal=function(self)
                 map(self)
             end)
             button(self,972,113,268,"В мастерскую",function() draw_workshop(self) end)
+        elseif profile.relay_available(self.profile,ice_planet) and not self.profile.active then
+            button(self,401,113,201,"На корабль",function() ship(self) end)
+            button(self,638,113,248,"К ретранслятору",function()
+                if not ice_planet.landable or not state.transition(self.state,"STAR_MAP") then return end
+                self.system_index,self.planet_index=1,2
+                probe(self,"JOURNAL ROUTE planet=1:2 target=relay")
+                map(self)
+            end)
+            button(self,909,113,240,"В мастерскую",function() draw_workshop(self) end)
         else
             button(self,437,113,270,"На корабль",function() ship(self) end)
             button(self,826,113,410,"Открыть мастерскую",function() draw_workshop(self) end)
@@ -765,7 +778,7 @@ local function cargo_manifest(self,x,center_y,title)
     local w=self.world
     local rows=expedition.inventory(w)
     if #rows==0 then return end
-    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража","Резонатор станции","Мембрана камеры","Карта неба"}
+    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража","Резонатор станции","Мембрана камеры","Карта неба","Запись ретранслятора"}
     local h=94+24*#rows
     local top=center_y+h/2
     panel(self,x,center_y,274,h)
@@ -915,8 +928,12 @@ local function create_hud(self)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
     local anchor,_,is_station=ruin_site(self)
-    local pressure_mark
-    if anchor and is_station and self.world.frozen_station.pressure and field_journal.stage(self.profile)==4 then
+    local pressure_mark,station_goal
+    if anchor and is_station then
+        local station=self.world.frozen_station
+        station_goal=station.relay and "relay" or station.pressure and field_journal.stage(self.profile)==4 and "pressure"
+    end
+    if station_goal then
         pressure_mark=disc(self,17,AMBER)
         gui.set_inner_radius(pressure_mark,6)
         map_position(pressure_mark,anchor)
@@ -928,7 +945,7 @@ local function create_hud(self)
     end
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,home_signal=home_signal,
         ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark,guardian_mark=guardian_mark,echo_mark=echo_mark,
-        pressure_mark=pressure_mark}
+        pressure_mark=pressure_mark,station_goal=station_goal}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
     rect(self,1108,98,156,1,color(.25,.45,.47,.70))
@@ -1218,15 +1235,17 @@ local function refresh(self,dt)
         end
     end
     if hud.pressure_mark then
-        local carrying=w.frozen_station.pressure.taken==true
+        local relay=hud.station_goal=="relay"
+        local carrying=w.frozen_station[hud.station_goal].taken==true
         local target=carrying and "ship" or "station"
         if target~=hud.pressure_target then
             hud.pressure_target=target
             gui.set_enabled(hud.pressure_mark,not carrying)
-            readout(hud.biome_caption,carrying and "МЕМБРАНА В ГРУЗЕ · К КАТЕРУ" or "ЦЕЛЬ · НАПОРНАЯ КАМЕРА")
+            readout(hud.biome_caption,relay and (carrying and "ЗАПИСЬ В ГРУЗЕ · К КАТЕРУ" or "ЦЕЛЬ · РЕТРАНСЛЯТОР")
+                or carrying and "МЕМБРАНА В ГРУЗЕ · К КАТЕРУ" or "ЦЕЛЬ · НАПОРНАЯ КАМЕРА")
             gui.set_color(hud.biome_caption,carrying and GREEN or AMBER)
             readout(hud.ruin_hint,carrying and "Радар: зелёное кольцо — катер" or "Радар: янтарное кольцо — станция")
-            probe(self,"PRESSURE NAV objective=%s",target)
+            probe(self,relay and "RELAY NAV objective=%s" or "PRESSURE NAV objective=%s",target)
         end
     end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
@@ -1931,7 +1950,7 @@ draw_ruin=function(self,message)
     end)
     probe(self,"RUIN ROOM %s",r.room)
 end
-local station_titles={airlock="ОБЛЕДЕНЕЛЫЙ ШЛЮЗ",junction="КОРИДОР СТАНЦИИ",console="КОНТУР ПИТАНИЯ",cache="ХОЛОДНОЕ ХРАНИЛИЩЕ",pressure="НАПОРНАЯ КАМЕРА"}
+local station_titles={airlock="ОБЛЕДЕНЕЛЫЙ ШЛЮЗ",junction="КОРИДОР СТАНЦИИ",console="КОНТУР ПИТАНИЯ",cache="ХОЛОДНОЕ ХРАНИЛИЩЕ",pressure="НАПОРНАЯ КАМЕРА",relay="РЕТРАНСЛЯТОР"}
 local valve_names={"Синий","Янтарный","Белый"}
 local function station_interior(self,s)
     local x,y=383,379
@@ -1970,6 +1989,14 @@ local function station_interior(self,s)
             gui.set_rotation(handle,vmath.vector3(0,0,i*38))
         end
         rect(self,x,y-9,105,5,s.pressure.step==3 and GREEN or light)
+    elseif s.room=="relay" then
+        for i=1,3 do
+            local ax=x+(i-2)*40
+            local selected=s.relay.channel==i
+            rect(self,ax,y+13,29,44,color(.08,.20,.27))
+            rect(self,ax,y+13,20,selected and 27 or 7,selected and ice or steel)
+        end
+        rect(self,x,y-18,114,4,s.relay.channel==s.relay.target and GREEN or light)
     elseif s.room=="cache" and not s.retrieved then
         rect(self,x,y+11,58,40,color(.22,.50,.61))
         rect(self,x,y+11,49,6,ice)
@@ -1999,10 +2026,19 @@ draw_frozen_station=function(self,message)
         button(self,890,413,358,"В коридор",function() go("junction") end)
     elseif s.room=="junction" then
         text(self,383,266,s.powered and "Питание восстановлено." or "У станции нет питания.",.82,WHITE)
-        button(self,890,452,358,"К пульту питания",function() go("console") end)
-        button(self,890,383,358,"В холодное хранилище",function() go("cache") end)
-        button(self,890,314,358,"Назад к шлюзу",function() go("airlock") end)
-        if s.pressure then button(self,890,246,358,"В напорную камеру",function() go("pressure") end) end
+        if s.relay and s.pressure then
+            button(self,890,453,358,"К пульту питания",function() go("console") end,46)
+            button(self,890,399,358,"В холодное хранилище",function() go("cache") end,46)
+            button(self,890,345,358,"В напорную камеру",function() go("pressure") end,46)
+            button(self,890,291,358,"К ретранслятору",function() go("relay") end,46)
+            button(self,890,237,358,"Назад к шлюзу",function() go("airlock") end,46)
+        else
+            button(self,890,452,358,"К пульту питания",function() go("console") end)
+            button(self,890,383,358,"В холодное хранилище",function() go("cache") end)
+            button(self,890,314,358,"Назад к шлюзу",function() go("airlock") end)
+            if s.pressure then button(self,890,246,358,"В напорную камеру",function() go("pressure") end)
+            elseif s.relay then button(self,890,246,358,"К ретранслятору",function() go("relay") end) end
+        end
     elseif s.room=="console" then
         text(self,383,280,clue,.66,MUTED)
         text(self,383,250,s.powered and "Контур запитан." or "Шкала: 1 → 2 → 3 → 1",.76,WHITE)
@@ -2051,6 +2087,38 @@ draw_frozen_station=function(self,message)
             end)
         end
         button(self,890,248,358,"В коридор",function() go("junction") end)
+    elseif s.room=="relay" then
+        local r=s.relay
+        local names={"волна","кольцо","луч"}
+        local a,b=frozen_station.relay_signature(s,r.target)
+        local m,n=frozen_station.relay_signature(s,r.channel)
+        local aligned=r.channel==r.target
+        text(self,383,286,"Карта неба: "..names[a].." → "..names[b],.70,AMBER)
+        text(self,383,260,r.taken and "Запись ретранслятора в рюкзаке."
+            or aligned and "Сигнал совпал · запись "..frozen_station.relay_value.." кр."
+            or m and ("Приём: "..names[m].." → "..names[n]) or "Прослушайте канал и сравните знаки.",.68,aligned and GREEN or WHITE)
+        if not r.taken then
+            if aligned then
+                button(self,890,414,358,"Забрать запись",function()
+                    local ok=frozen_station.take_relay(s,w,contracts.cargo_limit(w))
+                    local saved=ok and save_station()
+                    if ok then probe(self,"RELAY CARGO cargo=%d value=%d",w.cargo,w.value) end
+                    draw_frozen_station(self,not ok and "Рюкзак заполнен."
+                        or saved and "Доставьте запись на корабль." or "Запись взята. Сохранение недоступно.")
+                end)
+            else
+                for index,name in ipairs({"I","II","III"}) do
+                    local channel=index
+                    button(self,890,452-(index-1)*68,358,"Канал "..name,function()
+                        local ok=frozen_station.listen(s,channel)
+                        local saved=ok and save_station()
+                        draw_frozen_station(self,ok and not saved and "Канал выбран. Сохранение недоступно." or nil)
+                    end)
+                end
+            end
+        end
+        button(self,890,248,358,"В коридор",function() go("junction") end)
+        probe(self,"RELAY CHANNEL current=%d target=%d taken=%s",r.channel,r.target,tostring(r.taken))
     else
         text(self,383,280,s.retrieved and "Запись уже в рюкзаке." or "Запись эфира · одно место",.78,WHITE)
         text(self,383,252,"Доставка: "..frozen_station.value.." кр.",.83,AMBER)
@@ -2113,6 +2181,7 @@ landing=function(self,contract_id)
     local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet),field_journal.stage(candidate)>=4,profile.membrane_installed(candidate))
     w.contract=contract_id
     if w.ruin and profile.observatory_available(candidate) then ruins.enable_observatory(w.ruin,w.seed) end
+    if w.frozen_station and profile.relay_available(candidate,planet) then frozen_station.enable_relay(w.frozen_station,w.seed) end
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
         gui.set_text(self.notice,"Ошибка сохранения. Повторите попытку."); return false
@@ -2199,6 +2268,7 @@ settle=function(self)
     local echo_record=field_journal.record_echo(candidate,w)
     local membrane_record=profile.bank_membrane(candidate,w)
     local chart_record=profile.bank_chart(candidate,w)
+    local relay_record=profile.bank_relay(candidate,w)
     local function bank()
         if confirmed then return true end
         local ok,mirrored=storage.save(candidate,true)
@@ -2235,6 +2305,10 @@ settle=function(self)
             gui.set_text(notice,"Карта неба доставлена: обсерватория отмечена в журнале.")
             probe(self,"OBSERVATORY CHART BANKED")
         end
+        if relay_record then
+            gui.set_text(notice,"Запись ретранслятора доставлена: журнал обновлён.")
+            probe(self,"RELAY BANKED archives=%d",candidate.archives)
+        end
         probe(self,"TERMINAL BACKUP saved=%s",tostring(not not mirrored))
         return true
     end
@@ -2245,7 +2319,7 @@ settle=function(self)
         if self.state.current~="SETTLEMENT" or self.world~=w or not bank() then return false end
         assert(state.transition(self.state,"SHIP")); self.world=nil; self.confirm=nil; ship(self); return true
     end
-    if echo_record or membrane_record or chart_record then
+    if echo_record or membrane_record or chart_record or relay_record then
         button(self,510,220,236,"На корабль",confirm)
         button(self,772,220,268,"Открыть журнал",function()
             if confirm() then draw_field_journal(self) end

@@ -1134,3 +1134,52 @@ do
     local not_eligible=profile.new(4322); not_eligible.expeditions=1
     assert(not checkpoint.restore(captured,not_eligible,catalog))
 end
+
+-- The chart can disclose an optional station room only for new Eridan II
+-- expeditions. Restoring a legacy checkpoint never adds it halfway through.
+do
+    local station=require "world.frozen_station"
+    local g=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local pilot=profile.new(4322)
+    pilot.expeditions=1
+    pilot.eridan_signal_done,pilot.eridan_thermal_done,pilot.guardian_core_logged=true,true,true
+    pilot.echo_logged,pilot.membrane_ready,pilot.chart_logged=true,true,true
+    local catalog=g.catalog(pilot.seed)
+    local ice,forest=catalog[1].planets[2],catalog[1].planets[4]
+    local seed=g.expedition_seed(pilot.seed,ice,1)
+    local w=e.new(seed,ice)
+    local legacy=assert(checkpoint.capture(w,1))
+    assert(profile.relay_available(pilot,ice) and not profile.relay_available(pilot,forest))
+    assert(not assert(checkpoint.restore(legacy,pilot,catalog)).frozen_station.relay)
+    local s=w.frozen_station
+    local left,right=station.targets(s)
+    station.enable_relay(s,seed)
+    assert(station.targets(s)==left and s.left==1 and s.right==1)
+    assert(station.move(s,"junction") and not station.move(s,"relay"))
+    assert(station.move(s,"console"))
+    while s.left~=left do assert(station.turn(s,"left")) end
+    while s.right~=right do assert(station.turn(s,"right")) end
+    assert(station.energize(s) and station.move(s,"junction") and station.move(s,"relay"))
+    local wrong=s.relay.target%3+1
+    assert(station.listen(s,wrong) and not station.take_relay(s,w,w.capacity))
+    local partial=assert(checkpoint.capture(w,1))
+    w=assert(checkpoint.restore(partial,pilot,catalog))
+    s=w.frozen_station
+    assert(s.room=="airlock" and s.relay.channel==wrong and s.powered)
+    assert(station.move(s,"junction") and station.move(s,"relay"))
+    assert(station.listen(s,s.relay.target) and not station.take_relay(s,w,0))
+    assert(station.take_relay(s,w,w.capacity) and not station.take_relay(s,w,w.capacity))
+    local captured=assert(checkpoint.capture(w,1))
+    local reopened=assert(checkpoint.restore(captured,pilot,catalog))
+    assert(reopened.cargo==1 and reopened.value==station.relay_value and e.inventory(reopened)[1].kind==12)
+    assert(not profile.bank_relay(pilot,reopened))
+    reopened.outcome="abandoned"
+    assert(not profile.bank_relay(pilot,reopened))
+    reopened.outcome="extracted"
+    assert(profile.bank_relay(pilot,reopened) and not profile.bank_relay(pilot,reopened))
+    assert(profile.copy(pilot).relay_logged and pilot.archives==1 and not checkpoint.restore(captured,pilot,catalog))
+    local no_chart=profile.copy(pilot)
+    no_chart.chart_logged,no_chart.relay_logged=nil,nil
+    assert(not checkpoint.restore(captured,no_chart,catalog))
+end
