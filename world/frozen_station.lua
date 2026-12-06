@@ -1,11 +1,11 @@
 -- Eridan II's buried listening station: a single power circuit, not two relays.
 local random=require "visual_core.random"
-local M={value=22, pressure_value=30, radius=36, anchor_x=438}
+local M={value=22, pressure_value=30, relay_value=24, radius=36, anchor_x=438}
 local exits={
     airlock={junction=true},
-    junction={airlock=true,console=true,cache=true,pressure=true},
+    junction={airlock=true,console=true,cache=true,pressure=true,relay=true},
     console={junction=true},
-    cache={junction=true}, pressure={junction=true},
+    cache={junction=true}, pressure={junction=true}, relay={junction=true},
 }
 
 function M.new(seed,ship_y,pressure_enabled)
@@ -17,6 +17,35 @@ function M.new(seed,ship_y,pressure_enabled)
     }
 end
 
+function M.enable_relay(station,seed)
+    if station.relay then return end
+    local rng=random.new(seed):fork("exodus.ruin.ice.relay.v1")
+    station.relay={target=rng:integer(1,3),phase=rng:integer(1,2),channel=0,taken=false}
+end
+
+function M.relay_signature(station,channel)
+    if channel==0 then return end
+    return channel, (channel-1+station.relay.phase)%3+1
+end
+
+function M.listen(station,channel)
+    local r=station.relay
+    if station.room~="relay" or not station.powered or not r or r.taken
+        or (channel~=1 and channel~=2 and channel~=3) then return false end
+    r.channel=channel
+    return true
+end
+
+function M.take_relay(station,world,capacity)
+    local r=station.relay
+    if station.room~="relay" or not station.powered or not r or r.taken
+        or r.channel~=r.target then return false,"signal" end
+    if world.cargo>=capacity then return false,"capacity" end
+    r.taken=true
+    world.cargo,world.value=world.cargo+1,world.value+M.relay_value
+    return true
+end
+
 function M.targets(station)
     return station.sign, (station.sign - 1 + station.offset) % 3 + 1
 end
@@ -24,7 +53,8 @@ end
 function M.move(station,room)
     if not exits[station.room][room] then return false,"route" end
     if room=="pressure" and not station.pressure then return false,"route" end
-    if (room=="cache" or room=="pressure") and not station.powered then return false,"unpowered" end
+    if room=="relay" and not station.relay then return false,"route" end
+    if (room=="cache" or room=="pressure" or room=="relay") and not station.powered then return false,"unpowered" end
     station.room=room
     return true
 end
@@ -69,9 +99,10 @@ function M.take_pressure(station,world,capacity)
     return true
 end
 function M.capture(station)
-    local p=station.pressure
+    local p,r=station.pressure,station.relay
     return {left=station.left,right=station.right,powered=station.powered,retrieved=station.retrieved,
-        pressure=p and {step=p.step,taken=p.taken} or nil}
+        pressure=p and {step=p.step,taken=p.taken} or nil,
+        relay=r and {channel=r.channel,taken=r.taken} or nil}
 end
 
 local function valid_dial(n)
@@ -83,13 +114,18 @@ function M.restore(station,data)
     local left,right=M.targets(station)
     if data.retrieved and not data.powered then return false end
     if data.powered and (data.left~=left or data.right~=right) then return false end
-    if (data.pressure~=nil)~=(station.pressure~=nil) then return false end
+    if (data.pressure~=nil)~=(station.pressure~=nil) or (data.relay~=nil)~=(station.relay~=nil) then return false end
+    local relay=data.relay
+    if station.relay and (type(relay)~="table" or (relay.channel~=0 and not valid_dial(relay.channel))
+        or type(relay.taken)~="boolean" or (relay.channel~=0 and not data.powered)
+        or (relay.taken and relay.channel~=station.relay.target)) then return false end
     if station.pressure then
         local p=data.pressure
         if type(p)~="table" or (p.step~=0 and p.step~=1 and p.step~=2 and p.step~=3)
             or type(p.taken)~="boolean" or (p.taken and p.step~=3) or (p.step>0 and not data.powered) then return false end
         station.pressure.step,station.pressure.taken=p.step,p.taken
     end
+    if relay then station.relay.channel,station.relay.taken=relay.channel,relay.taken end
     station.left,station.right,station.powered,station.retrieved=data.left,data.right,data.powered,data.retrieved
     return true
 end

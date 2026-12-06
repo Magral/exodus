@@ -63,6 +63,17 @@ function M.bank_chart(p,w)
     p.chart_logged=true
     return true
 end
+function M.relay_available(p,planet)
+    return planet~=nil and planet.id=="1:2" and planet.biome=="frozen" and M.membrane_ready(p)
+        and p.chart_logged==true and p.relay_logged~=true
+end
+function M.bank_relay(p,w)
+    local r=w.frozen_station and w.frozen_station.relay
+    if w.outcome~="extracted" or not M.relay_available(p,w.planet) or not r or not r.taken then return false end
+    p.relay_logged=true
+    p.archives=math.min(LIMIT,(uint(p.archives) and p.archives or 0)+1)
+    return true
+end
 function M.bank_parts(p,w)
     if w.outcome~="extracted" then return 0 end
     local before=M.parts(p)
@@ -78,6 +89,7 @@ function M.copy(p)
         parts = M.parts(p), clamp_built = p.clamp_built == true, clamp_installed = M.clamp_installed(p),
         membrane_ready = M.membrane_ready(p), membrane_installed = M.membrane_installed(p),
         chart_logged = M.membrane_ready(p) and p.chart_logged==true or nil,
+        relay_logged = M.membrane_ready(p) and p.chart_logged==true and p.relay_logged==true or nil,
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,

@@ -123,7 +123,15 @@ function M.restore(data,p,catalog)
         end
     end
     if data.frozen_station~=nil then
-        if not w.frozen_station or not frozen_station.restore(w.frozen_station,data.frozen_station) then return end
+        if not w.frozen_station or type(station)~="table" then return end
+        if station.relay~=nil then
+            if not profile.relay_available(p,planet) then return end
+            frozen_station.enable_relay(w.frozen_station,w.seed)
+        end
+        if not frozen_station.restore(w.frozen_station,station) then return end
+        if w.frozen_station.relay and w.frozen_station.relay.taken then
+            w.cargo,w.value=w.cargo+1,w.value+frozen_station.relay_value
+        end
         if w.frozen_station.retrieved then w.cargo,w.value=w.cargo+1,w.value+frozen_station.value end
         if w.frozen_station.pressure and w.frozen_station.pressure.taken then
             w.cargo,w.value=w.cargo+1,w.value+frozen_station.pressure_value
