@@ -245,31 +245,38 @@ draw_field_journal=function(self)
         {"IV", "ОТВЕТ СТАНЦИИ", "ЭРИДАН II · ЛЕДЯНОЕ НАГОРЬЕ",
             "Переждите удар Эха и доставьте его резонатор на корабль.",
             "Лёд был приёмником, лес — передатчиком. Станции удерживали разлом закрытым."},
+        {"V", "МЕМБРАНА РАЗЛОМА", "ЭРИДАН II · НАПОРНАЯ КАМЕРА",
+            "На станции восстановите питание, затем вынесите мембрану из напорной камеры.",
+            "Мембрана гасит выбросы разлома. Из неё можно собрать вкладыш в мастерской."},
     }
     for i,entry in ipairs(entries) do
-        local y=563-(i-1)*105
+        local y=565-(i-1)*85
         local known,next_entry=stage>=i,stage==i-1
         local accent=known and GREEN or next_entry and AMBER or MUTED
-        rect(self,640,y,950,94,known and color(.075,.16,.18) or color(.063,.105,.15))
-        rect(self,169,y,5,94,accent)
+        rect(self,640,y,950,76,known and color(.075,.16,.18) or color(.063,.105,.15))
+        rect(self,169,y,5,76,accent)
         gui.set_position(disc(self,38,color(.12,.25,.30)),v(228,y))
         text(self,228,y,entry[1],.90,accent)
-        text(self,640,y+27,(known or next_entry) and entry[2] or "ЗАПИСЬ ЗАКРЫТА",.92,WHITE)
-        text(self,640,y+5,(known or next_entry) and entry[3] or "Откроется после предыдущей записи",.65,accent)
-        if known or next_entry then text(self,640,y-23,known and entry[5] or entry[4],.67,WHITE) end
+        text(self,640,y+21,(known or next_entry) and entry[2] or "ЗАПИСЬ ЗАКРЫТА",.92,WHITE)
+        text(self,640,y+1,(known or next_entry) and entry[3] or "Откроется после предыдущей записи",.65,accent)
+        if known or next_entry then text(self,640,y-21,known and entry[5] or entry[4],.67,WHITE) end
     end
     local system_index,planet_index,contract=field_journal.route(self.profile,self.catalog)
     if system_index then
         local planet=self.catalog[system_index].planets[planet_index]
         button(self,437,113,270,"На корабль",function() ship(self) end)
-        button(self,826,113,410,contract and "Открыть брифинг" or "Открыть орбиту",function()
+        local label=contract and "Открыть брифинг" or stage==4 and "К станции на орбите" or "Открыть орбиту"
+        button(self,826,113,410,label,function()
             if not state.transition(self.state,"STAR_MAP") then return end
             self.system_index,self.planet_index=system_index,planet_index
-            probe(self,"JOURNAL ROUTE planet=%s target=%s",planet.id,contract or (stage==3 and "echo" or "guardian"))
+            probe(self,"JOURNAL ROUTE planet=%s target=%s",planet.id,contract or (stage==4 and "pressure" or stage==3 and "echo" or "guardian"))
             if contract then draw_contract(self,contract) else map(self) end
         end)
+    elseif stage==5 then
+        text(self,640,161,"МЕМБРАНА НА БОРТУ  ·  ВКЛАДЫШ ДОСТУПЕН",.65,GREEN)
+        button(self,437,113,270,"На корабль",function() ship(self) end)
+        button(self,826,113,410,"Открыть мастерскую",function() draw_workshop(self) end)
     else
-        if stage==4 then text(self,640,161,"СИГНАЛ ЭРИДАНА РАСШИФРОВАН",.71,GREEN) end
         button(self,640,113,282,"На корабль",function() ship(self) end)
     end
     probe(self,"FIELD JOURNAL stage=%d",stage)
@@ -511,7 +518,9 @@ map=function(self,selected)
             function() draw_contract(self,next_contract) end)
     elseif planet.id==contracts.planet and self.profile.eridan_thermal_done then
         text(self,1090,200,"Контракты выполнены",.68,color(.49,.77,.68))
-        text(self,1090,165,field_journal.stage(self.profile)==4 and "Напорная камера открыта"
+        local journal_stage=field_journal.stage(self.profile)
+        text(self,1090,165,journal_stage==5 and "Мембрана доставлена"
+            or journal_stage==4 and "Напорная камера открыта"
             or ice_echo.available(self.profile,planet) and "Эхо станции · на радаре"
             or "Разлом доступен на радаре",.57,color(.72,.71,1))
         probe(self,"CONTRACT COMPLETE %s",contracts.thermal)
@@ -1820,7 +1829,7 @@ landing=function(self,contract_id)
     if not planet.landable or (contract_id and not contracts.available(self.profile,planet,contract_id)) then return false end
     local candidate=profile.copy(self.profile)
     candidate.expeditions=candidate.expeditions+1
-    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet),field_journal.stage(candidate)==4,profile.membrane_installed(candidate))
+    local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet),field_journal.stage(candidate)>=4,profile.membrane_installed(candidate))
     w.contract=contract_id
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
@@ -1949,7 +1958,7 @@ settle=function(self)
         if self.state.current~="SETTLEMENT" or self.world~=w or not bank() then return false end
         assert(state.transition(self.state,"SHIP")); self.world=nil; self.confirm=nil; ship(self); return true
     end
-    if echo_record then
+    if echo_record or membrane_record then
         button(self,510,220,236,"На корабль",confirm)
         button(self,772,220,268,"Открыть журнал",function()
             if confirm() then draw_field_journal(self) end
