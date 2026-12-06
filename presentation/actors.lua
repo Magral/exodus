@@ -40,6 +40,18 @@ function M.rasterize(kind)
             arm(25,57,14,66,4),arm(31,63,29,76,4),arm(57,60,63,73,4),
             arm(63,55,78,62,3),arm(38,47,38,33,5),arm(48,48,53,28,5),arm(59,47,67,35,4)}
         o=material({.10,.19,.28},{.61,.78,.85},{.53,.91,.97},2,547)
+    elseif kind=="forest_sentinel" then
+        -- Low, broad territorial animal. The larger front appendages and
+        -- shield-like thorax distinguish it from the long-legged stalker.
+        shape={ell(48,51,25,24),ell(48,32,14,13),ell(48,68,17,13),
+            ell(25,41,12,15,-.28),ell(71,41,12,15,.28),
+            arm(25,40,13,28,8),arm(13,28,10,19,5),
+            arm(71,40,83,28,8),arm(83,28,86,19,5),
+            arm(29,60,14,69,6),arm(14,69,17,81,4),
+            arm(67,60,82,69,6),arm(82,69,79,81,4),
+            arm(38,70,30,83,5),arm(58,70,66,83,5)}
+        o=material({.14,.15,.09},{.51,.61,.32},{.72,.77,.44},3,287)
+        o.rim_strength=.36
     elseif kind=="suit" then
         -- Broad shell, separated knee pads and a readable backpack at phone scale.
         shape={arm(31,35,36,61,9),ell(37,47,14,24,.10),ell(55,27,13,15),ell(50,49,15,20,.17),
@@ -113,6 +125,17 @@ function M.rasterize(kind)
                     -- Eye is a tiny local accent rather than a full-body glow.
                     if (x-70)^2+(y-47)^2<7 then r,g,b=163,222,230 end
                     if (x-70)^2+(y-47)^2<2 then r,g,b=210,240,243 end
+                elseif kind=="forest_sentinel" then
+                    local u=(x-48)/25
+                    local v=(y-51)/24
+                    if u*u+v*v<1 then
+                        local seam=math.abs((y+u*u*7)%11-1)
+                        local ridge=math.max(0,1-math.abs(u)*4)
+                        if seam<1.1 then r,g,b=r*.46,g*.52,b*.48
+                        elseif seam<2.3 then r,g,b=r+27,g+31,b+16
+                        else r,g,b=r*(.89+ridge*.16),g*(.90+ridge*.14),b*(.91+ridge*.10) end
+                    elseif y>64 then r,g,b=r*.60,g*.65,b*.60 end
+                    if (x-42)^2+(y-28)^2<6 or (x-54)^2+(y-28)^2<6 then r,g,b=211,166,69 end
                 else
                     -- Forest chitin: a central dorsal ridge, curved transverse
                     -- plates and darker articulated limbs; the warm base is
