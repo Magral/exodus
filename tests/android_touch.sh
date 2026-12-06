@@ -775,5 +775,9 @@ finish_probe
 start_phase landscape-16x9-echo-banked 540x960 960 540 "READY credits=$echo_balance expeditions=4 module=pulse"
 tap 1073 265
 wait_log "FIELD JOURNAL stage=4"
+tap 826 113
+wait_log "JOURNAL ROUTE planet=1:2 target=pressure"
+wait_log "PLANET system=1 orbit=2 landable=true"
+adb exec-out screencap -p > "$reports/$phase-pressure-route.png"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner and Echo'

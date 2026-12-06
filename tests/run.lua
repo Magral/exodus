@@ -848,8 +848,19 @@ do
     local archived=profile.copy(candidate)
     assert(journal.record_echo(archived,signal) and journal.stage(archived)==4)
     assert(journal.stage(profile.copy(archived))==4 and not journal.record_echo(archived,signal))
-    assert(journal.stage(candidate)==3 and not journal.route(archived,catalog))
-    assert(journal.stage(profile.copy({echo_logged=true}))==0)
+    assert(journal.stage(candidate)==3)
+    sys_index,planet_index,contract=journal.route(archived,catalog)
+    assert(sys_index==1 and planet_index==2 and not contract)
+    local active=profile.copy(archived)
+    active.active="in progress"
+    assert(journal.stage(active)==4 and not journal.route(active,catalog))
+    local chamber={planet=catalog[1].planets[2],outcome="lost",
+        frozen_station={pressure={taken=true}}}
+    assert(not profile.bank_membrane(archived,chamber) and journal.stage(archived)==4)
+    chamber.outcome="extracted"
+    assert(profile.bank_membrane(archived,chamber) and not profile.bank_membrane(archived,chamber))
+    assert(journal.stage(profile.copy(archived))==5 and not journal.route(archived,catalog))
+    assert(journal.stage(profile.copy({echo_logged=true,membrane_ready=true}))==0)
 end
 print("EXODUS: forest guardian phases, checkpoint and extraction OK")
 
