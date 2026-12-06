@@ -16,10 +16,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y lua5.1
       - run: |
-          find core persistence world ui tests -type f \( -name '*.lua' -o -name '*.gui_script' \) -print0 | xargs -0 -r -n1 luac5.1 -p
+          find core persistence world presentation ui tests -type f \( -name '*.lua' -o -name '*.gui_script' \) -print0 | xargs -0 -r -n1 luac5.1 -p
           mkdir -p "$RUNNER_TEMP/visual_core"
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/Magral/Defold-Visual-Core/f5308bf901c9026c2ea3d50003b4878612c5d880/visual_core/random.lua' -o "$RUNNER_TEMP/visual_core/random.lua"
           LUA_PATH="$RUNNER_TEMP/?.lua;;" lua5.1 tests/run.lua
+          LUA_PATH="$RUNNER_TEMP/?.lua;;" lua5.1 tests/ice_vein_raster.lua
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
