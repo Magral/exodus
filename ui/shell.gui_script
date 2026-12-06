@@ -953,6 +953,13 @@ local function refresh(self,dt)
         if e.hp>0 and e.chill then chilled={x=x,y=y,scale=scale,time=e.chill} end
         gui.set_enabled(nodes.sprite,e.hp>0)
         gui.set_enabled(nodes.shadow,e.hp>0)
+        if e.family=="drifter" then
+            local startled=e.hp>0 and e.fleeing_warden==true
+            if startled and not nodes.startled and self.touch_probe then
+                probe(self,"FAUNA DRIFTER RETREAT x=%.1f y=%.1f",e.x,e.y)
+            end
+            nodes.startled=startled
+        end
         if nodes.warning then
             local showing=e.hp>0 and e.windup~=nil
             local exposed=e.hp>0 and e.exposed==true
