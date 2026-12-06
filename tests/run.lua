@@ -1110,7 +1110,7 @@ do
         assert(ruins.move(r,side) and ruins.align(r,r[side.."_key"]) and ruins.move(r,"hall"))
     end
     assert(ruins.move(r,"observatory") and not ruins.chart_aligned(r.observatory))
-    assert(ruins.turn_ring(r,1))
+    assert(ruins.turn_ring(r,1) and not ruins.chart_aligned(r.observatory))
     local partial=assert(checkpoint.capture(w,1))
     w=assert(checkpoint.restore(partial,pilot,catalog))
     r=w.ruin

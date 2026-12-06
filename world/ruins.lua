@@ -17,7 +17,11 @@ function M.enable_observatory(r,seed)
     if r.observatory then return end
     local rng=random.new(seed):fork("exodus.ruin-observatory.v1")
     local target={rng:integer(1,3),rng:integer(1,3),rng:integer(1,3)}
-    if target[1]==1 and target[2]==1 and target[3]==1 then target[3]=2 end
+    local turns=(target[1]>1 and 1 or 0)+(target[2]>1 and 1 or 0)+(target[3]>1 and 1 or 0)
+    for i=3,1,-1 do
+        if turns>=2 then break end
+        if target[i]==1 then target[i],turns=2,turns+1 end
+    end
     r.observatory={target=target,rings={1,1,1},taken=false}
 end
 function M.chart_aligned(o)

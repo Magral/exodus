@@ -91,8 +91,8 @@ local function clear(self)
     self.view_root,self.view_x,self.view_y=nil,nil,nil
     self.view_clip,self.view_width,self.view_height,self.frame_bg=nil,nil,nil,nil
 end
-local function button(self,x,y,w,label,fn)
-    local n=rect(self,x,y,w,62,color(.11,.29,.36))
+local function button(self,x,y,w,label,fn,height)
+    local n=rect(self,x,y,w,height or 62,color(.11,.29,.36))
     local caption=text(self,x,y,label,.95)
     self.buttons[#self.buttons+1]={node=n,fn=fn}
     return caption
@@ -1788,11 +1788,11 @@ draw_ruin=function(self,message)
         text(self,383,295,"Два реле питают печать хранилища.",.78,WHITE)
         status()
         if r.observatory then
-            button(self,890,453,358,"К западному реле",function() go("west") end)
-            button(self,890,399,358,"К восточному реле",function() go("east") end)
-            button(self,890,345,358,"В хранилище",function() go("vault") end)
-            button(self,890,291,358,"В обсерваторию",function() go("observatory") end)
-            button(self,890,237,358,"Назад к надписи",function() go("entry") end)
+            button(self,890,453,358,"К западному реле",function() go("west") end,46)
+            button(self,890,399,358,"К восточному реле",function() go("east") end,46)
+            button(self,890,345,358,"В хранилище",function() go("vault") end,46)
+            button(self,890,291,358,"В обсерваторию",function() go("observatory") end,46)
+            button(self,890,237,358,"Назад к надписи",function() go("entry") end,46)
         else
             button(self,890,452,358,"К западному реле",function() go("west") end)
             button(self,890,384,358,"К восточному реле",function() go("east") end)
@@ -1828,7 +1828,7 @@ draw_ruin=function(self,message)
                 button(self,890,454-(i-1)*49,358,name.." · "..ruins.glyphs[o.rings[i]],function()
                     if ruins.turn_ring(r,index) then record() end
                     draw_ruin(self)
-                end)
+                end,42)
             end
         end
         if not o.taken and aligned then
@@ -1838,9 +1838,9 @@ draw_ruin=function(self,message)
                 if ok then probe(self,"OBSERVATORY CHART cargo=%d value=%d",w.cargo,w.value) end
                 draw_ruin(self,not ok and "Рюкзак заполнен."
                     or saved and "Доставьте карту на корабль." or "Карта взята. Сохранение недоступно.")
-            end)
+            end,42)
         end
-        button(self,890,237,358,"В распределительную",function() go("hall") end)
+        button(self,890,237,358,"В распределительную",function() go("hall") end,46)
         probe(self,"OBSERVATORY RINGS %d,%d,%d target=%d,%d,%d",o.rings[1],o.rings[2],o.rings[3],
             o.target[1],o.target[2],o.target[3])
     else
