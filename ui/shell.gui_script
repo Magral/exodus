@@ -142,7 +142,7 @@ local function check_release(self)
         probe(self,"VERSION CHECK result=%s",result)
     end)
 end
-local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab,draw_specialization,draw_field_journal,draw_workshop
+local ship,map,landing,settle,draw_world,draw_ruin,draw_frozen_station,draw_contract,draw_lab,draw_specialization,draw_field_journal,draw_workshop,draw_ship_manifest
 local function hangar_decoration(self)
     local accent=color(.26,.64,.65)
     rect(self,640,618,1080,1.5,color(.18,.37,.42))
@@ -176,6 +176,7 @@ ship=function(self)
     frame(self,"EXODUS — Последняя экспедиция")
     hangar_decoration(self)
     button(self,207,265,186,"Лаборатория",function() draw_lab(self) end)
+    button(self,207,185,186,"Склад",function() draw_ship_manifest(self) end)
     button(self,1073,265,186,"Журнал",function() draw_field_journal(self) end)
     rect(self,640,422,650,344,color(.075,.13,.17))
     rect(self,640,594,650,2,color(.28,.65,.65))
@@ -228,6 +229,69 @@ ship=function(self)
     button(self,640,145,330,"Проверить версию",function() check_release(self) end)
     audio_button(self,1073,145,204)
     self.release_notice=text(self,640,90,self.release_status or ("Версия "..self.installed_version),.72,color(.64,.79,.80))
+end
+draw_ship_manifest=function(self)
+    frame(self,"СКЛАД КОРАБЛЯ")
+    local saved=profile.copy(self.profile) -- Normalize legacy optional fields without writing anything.
+    local credit_tint,part_tint,archive_tint=color(.93,.73,.36),color(.43,.75,.81),color(.57,.74,.95)
+    local function panel(x,y,w,h,tint)
+        rect(self,x,y,w,h,color(.06,.12,.17))
+        rect(self,x,y+h*.5-1,w,2,tint)
+        rect(self,x-w*.5+1,y,2,h-4,color(.12,.25,.30))
+    end
+    local function seal(x,y,c,kind)
+        gui.set_position(disc(self,64,color(.085,.20,.245)),v(x,y))
+        if kind=="credit" then
+            local ring=disc(self,43,c)
+            gui.set_inner_radius(ring,16)
+            gui.set_position(ring,v(x,y))
+            rect(self,x,y,20,3,c)
+            rect(self,x,y,3,18,c)
+        elseif kind=="part" then
+            local center=rect(self,x,y,29,25,c)
+            gui.set_rotation(center,vmath.vector3(0,0,45))
+            for _,off in ipairs({-10,10}) do rect(self,x+off,y,2,43,c) end
+            rect(self,x,y,13,9,color(.085,.20,.245))
+        else
+            rect(self,x,y,27,34,c)
+            for i=0,2 do rect(self,x,y+7-i*7,16-i*2,2,color(.085,.20,.245)) end
+        end
+    end
+    local function balance(x,title,value,hint,tint,kind)
+        panel(x,492,296,151,tint)
+        seal(x-92,500,tint,kind)
+        text(self,x+35,526,title,.67,tint)
+        text(self,x+35,491,tostring(value),1.25,WHITE)
+        text(self,x+35,456,hint,.61,MUTED)
+    end
+    text(self,640,604,"Только доставленное на корабль. Груз текущей вылазки ещё под риском.",.76,MUTED)
+    balance(322,"КРЕДИТЫ",saved.credits,"На покупки и сборку",credit_tint,"credit")
+    balance(640,"ДЕТАЛИ",saved.parts,"Материал мастерской",part_tint,"part")
+    balance(958,"ЗАПИСИ АРХИВА",saved.archives,"Доставленные данные",archive_tint,"archive")
+
+    text(self,640,375,"ЭКСПЕДИЦИОННЫЕ НАХОДКИ",.80,WHITE)
+    local records={
+        {"Ядро Стража","Лесное ущелье",saved.guardian_core_logged==true},
+        {"Резонатор Эха","Ледяная станция",saved.echo_logged==true},
+        {"Мембрана разлома","Напорная камера",saved.membrane_ready==true},
+        {"Карта неба","Лесная обсерватория",saved.chart_logged==true},
+    }
+    for i,record in ipairs(records) do
+        local x=265+(i-1)*250
+        local found=record[3]
+        local accent=found and GREEN or color(.24,.38,.43)
+        panel(x,278,226,137,accent)
+        gui.set_position(disc(self,30,color(.10,.25,.29)),v(x,321))
+        text(self,x,320,found and "ЕСТЬ" or "·",.37,found and GREEN or MUTED)
+        text(self,x,285,found and record[1] or "Неизвестная находка",.68,found and WHITE or MUTED)
+        text(self,x,255,found and record[2] or "Не доставлена",.61,found and GREEN or MUTED)
+    end
+    button(self,314,117,270,"На корабль",function() ship(self) end)
+    button(self,640,117,270,"В мастерскую",function() draw_workshop(self) end)
+    button(self,966,117,270,"К журналу",function() draw_field_journal(self) end)
+    probe(self,"SHIP MANIFEST credits=%d parts=%d archives=%d core=%s echo=%s membrane=%s chart=%s",
+        saved.credits,saved.parts,saved.archives,tostring(records[1][3]),tostring(records[2][3]),
+        tostring(records[3][3]),tostring(records[4][3]))
 end
 draw_field_journal=function(self)
     frame(self,"ПОЛЕВОЙ ЖУРНАЛ  ·  СИСТЕМА ЭРИДАНА")
