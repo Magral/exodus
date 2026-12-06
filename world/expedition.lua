@@ -222,7 +222,9 @@ end
 
 local function move_drifter(w,e,dt)
     local shelves=w.ice_shelves
-    local threat,danger=nil,92^2
+    -- Use a wider exit band after a startle; otherwise returning home
+    -- can cross the start threshold again on the very next tick.
+    local threat,danger=nil,(e.fleeing_warden and 108 or 92)^2
     -- A nearby wind-up is a transient disturbance, not a predator attack.
     -- Shelves screen the disturbance; outside it the same animal goes home.
     if shelves then

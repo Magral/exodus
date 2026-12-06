@@ -1504,13 +1504,24 @@ draw_world=function(self)
             gui.set_scale(warning,vmath.vector3(.91,.70,1))
             gui.set_enabled(warning,false)
         end
+        local shadow=artwork(self,"ground_shadow",0,0,sentinel and 43 or 33,15)
+        local sprite
+        if drifter then
+            sprite=rect(self,0,0,39,35,color(1,1,1))
+            gui.set_texture(sprite,"ice_life")
+            gui.play_flipbook(sprite,"ice_crawler")
+            if not self.crawler_art_seen then
+                self.crawler_art_seen=true
+                probe(self,"FAUNA CRAWLER ART atlas=ice_life")
+            end
+        else
+            sprite=artwork(self,"fauna",0,0,sentinel and 49 or 37+i%3*3,
+                sentinel and 39 or 33+i%3*3,sentinel and color(.72,.86,1) or nil)
+        end
         self.enemies[i]={
             warning=warning,
-            shadow=artwork(self,"ground_shadow",0,0,sentinel and 43 or 33,15),
-            sprite=artwork(self,"fauna",0,0,
-                drifter and 28 or (sentinel and 49 or 37+i%3*3),
-                drifter and 25 or (sentinel and 39 or 33+i%3*3),
-                drifter and color(.60,.90,.68) or (sentinel and color(.72,.86,1) or nil))
+            shadow=shadow,
+            sprite=sprite
         }
     end
     self.actor_x,self.actor_facing=nil,1

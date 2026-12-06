@@ -407,6 +407,20 @@ local _,_,reordered=drifter_encounter(false,true)
 assert(animal.x>480 and animal.x==reordered.x and animal.fleeing_warden)
 local _,_,screened=drifter_encounter(true,true)
 assert(screened.x==480 and not screened.fleeing_warden)
+-- Keep a reaction through the exit band, but never start it there.
+animal.x=guard.x+96
+local held=animal.x
+exp.step(free,1/30)
+assert(animal.x>held and animal.fleeing_warden)
+reordered.x=guard.x+96
+reordered.home.x=reordered.x
+reordered.fleeing_warden=nil
+local held_without_alarm=reordered.x
+local cold_run=exp.new(7,ice)
+cold_run.enemies={reordered,guard}; cold_run.ice_shelves={}
+cold_run.player.x,cold_run.player.y,cold_run.player.cooldown=360,255,1
+exp.step(cold_run,1/30)
+assert(reordered.x==held_without_alarm and not reordered.fleeing_warden)
 local retreated=animal.x
 guard.windup,guard.x=nil,320
 exp.step(free,1/30)
