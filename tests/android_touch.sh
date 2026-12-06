@@ -440,6 +440,7 @@ wait_log "RUIN ROOM entry"
 adb exec-out screencap -p > "$reports/$phase-entry.png"
 tap 890 415
 wait_log "RUIN ROOM hall"
+adb exec-out screencap -p > "$reports/$phase-seal-closed.png"
 tap 890 316
 wait_log "RUIN ROOM hall" 2
 if grep -Fq 'EXODUS TOUCH RUIN ROOM vault' "$log"; then
@@ -449,14 +450,17 @@ tap 890 452
 wait_log "RUIN ROOM west"
 tap 890 452
 wait_log "RUIN ROOM west" 2
+adb exec-out screencap -p > "$reports/$phase-west-powered.png"
 tap 890 248
 wait_log "RUIN ROOM hall" 3
 tap 890 384
 wait_log "RUIN ROOM east"
 tap 890 452
 wait_log "RUIN ROOM east" 2
+adb exec-out screencap -p > "$reports/$phase-east-powered.png"
 tap 890 248
 wait_log "RUIN ROOM hall" 4
+adb exec-out screencap -p > "$reports/$phase-seal-open.png"
 tap 890 316
 wait_log "RUIN ROOM vault"
 tap 890 415
