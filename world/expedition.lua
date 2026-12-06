@@ -425,6 +425,9 @@ function M.inventory(w)
     if w.frozen_station and w.frozen_station.pressure and w.frozen_station.pressure.taken then
         rows[#rows+1]={kind=10,count=1,value=frozen_station.pressure_value}
     end
+    if w.ruin and w.ruin.observatory and w.ruin.observatory.taken then
+        rows[#rows+1]={kind=11,count=1,value=ruins.chart_value}
+    end
     table.sort(rows,function(a,b) return a.kind<b.kind end)
     return rows
 end

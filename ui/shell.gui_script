@@ -273,9 +273,24 @@ draw_field_journal=function(self)
             if contract then draw_contract(self,contract) else map(self) end
         end)
     elseif stage==5 then
-        text(self,640,161,"МЕМБРАНА НА БОРТУ  ·  ВКЛАДЫШ ДОСТУПЕН",.65,GREEN)
-        button(self,437,113,270,"На корабль",function() ship(self) end)
-        button(self,826,113,410,"Открыть мастерскую",function() draw_workshop(self) end)
+        local chart=self.profile.chart_logged==true
+        text(self,640,161,chart and "КАРТА НЕБА НА БОРТУ · ОБСЕРВАТОРИЯ ИЗУЧЕНА"
+            or "ПОСЛЕ МЕМБРАНЫ · ЛЕСНАЯ ОБСЕРВАТОРИЯ",.65,chart and GREEN or AMBER)
+        if profile.observatory_available(self.profile) and not self.profile.active then
+            button(self,313,113,222,"На корабль",function() ship(self) end)
+            button(self,610,113,322,"К лесной обсерватории",function()
+                local planet=self.catalog[1].planets[4]
+                if not planet or not planet.starter or not planet.landable then return end
+                if not state.transition(self.state,"STAR_MAP") then return end
+                self.system_index,self.planet_index=1,4
+                probe(self,"JOURNAL ROUTE planet=1:4 target=observatory")
+                map(self)
+            end)
+            button(self,972,113,268,"В мастерскую",function() draw_workshop(self) end)
+        else
+            button(self,437,113,270,"На корабль",function() ship(self) end)
+            button(self,826,113,410,"Открыть мастерскую",function() draw_workshop(self) end)
+        end
     else
         button(self,640,113,282,"На корабль",function() ship(self) end)
     end
@@ -685,7 +700,7 @@ local function cargo_manifest(self,x,center_y,title)
     local w=self.world
     local rows=expedition.inventory(w)
     if #rows==0 then return end
-    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража","Резонатор станции","Мембрана камеры"}
+    local names={"Минералы","Материалы","Образцы","Данные маяка","Архив руин","Запись станции","Образец разлома","Ядро стража","Резонатор станции","Мембрана камеры","Карта неба"}
     local h=94+24*#rows
     local top=center_y+h/2
     panel(self,x,center_y,274,h)
@@ -1593,7 +1608,7 @@ draw_world=function(self)
     refresh(self)
 end
 local room_labels={entry="НАДПИСЬ ПОД АРКОЙ",hall="РАСПРЕДЕЛИТЕЛЬНАЯ",west="ЗАПАДНОЕ РЕЛЕ",
-    east="ВОСТОЧНОЕ РЕЛЕ",vault="ХРАНИЛИЩЕ"}
+    east="ВОСТОЧНОЕ РЕЛЕ",vault="ХРАНИЛИЩЕ",observatory="ЛЕСНАЯ ОБСЕРВАТОРИЯ"}
 local function ruin_chamber(self,r)
     -- Framed view of the same stonework seen under the surface arch.
     -- Geometry is decorative; the puzzle and hit targets remain independent.
@@ -1710,6 +1725,21 @@ local function ruin_chamber(self,r)
             slab(-54-i*12,74-i*10,8,58,color(.13,.21,.23,.55),-8)
         end
         slab(24,2,105,12,seam)
+    elseif r.room=="observatory" then
+        local o=r.observatory
+        slab(0,65,278,98,color(.045,.076,.108))
+        slab(0,111,279,8,rock)
+        for i=1,3 do
+            local dx=(i-2)*86
+            local current,target=o.rings[i],o.target[i]
+            slab(dx,62,54,54,rock,45)
+            slab(dx,62,44,44,darkness,45)
+            glyph(dx,62,current,current==target and cyan or rim)
+            glyph(dx,101,target,rim)
+            slab(dx,30,58,4,current==target and cyan or seam)
+        end
+        slab(0,12,216,10,rim)
+        slab(0,12,o.taken and 1 or 42,6,o.taken and seam or cyan)
     elseif r.room=="vault" then
         slab(0,-3,122,15,seam)
         slab(0,22,93,36,rock)
@@ -1757,10 +1787,18 @@ draw_ruin=function(self,message)
     elseif r.room=="hall" then
         text(self,383,295,"Два реле питают печать хранилища.",.78,WHITE)
         status()
-        button(self,890,452,358,"К западному реле",function() go("west") end)
-        button(self,890,384,358,"К восточному реле",function() go("east") end)
-        button(self,890,316,358,"В хранилище",function() go("vault") end)
-        button(self,890,248,358,"Назад к надписи",function() go("entry") end)
+        if r.observatory then
+            button(self,890,453,358,"К западному реле",function() go("west") end)
+            button(self,890,399,358,"К восточному реле",function() go("east") end)
+            button(self,890,345,358,"В хранилище",function() go("vault") end)
+            button(self,890,291,358,"В обсерваторию",function() go("observatory") end)
+            button(self,890,237,358,"Назад к надписи",function() go("entry") end)
+        else
+            button(self,890,452,358,"К западному реле",function() go("west") end)
+            button(self,890,384,358,"К восточному реле",function() go("east") end)
+            button(self,890,316,358,"В хранилище",function() go("vault") end)
+            button(self,890,248,358,"Назад к надписи",function() go("entry") end)
+        end
     elseif r.room=="west" or r.room=="east" then
         text(self,383,295,"Выберите знак с плиты у входа.",.78,WHITE)
         status()
@@ -1776,6 +1814,35 @@ draw_ruin=function(self,message)
             end)
         end
         button(self,890,248,358,"В распределительную",function() go("hall") end)
+    elseif r.room=="observatory" then
+        local o=r.observatory
+        local aligned=ruins.chart_aligned(o)
+        text(self,383,310,"Знаки на своде слева направо:",.71,MUTED)
+        text(self,383,282,table.concat({ruins.glyphs[o.target[1]],ruins.glyphs[o.target[2]],ruins.glyphs[o.target[3]]}," · "),
+            .87,AMBER)
+        text(self,383,252,o.taken and "Карта неба в рюкзаке." or aligned and "Созвездие совпало." or "Совместите три кольца.",
+            .76,aligned and GREEN or WHITE)
+        for i,name in ipairs({"Первое","Второе","Третье"}) do
+            local index=i
+            if not o.taken then
+                button(self,890,454-(i-1)*49,358,name.." · "..ruins.glyphs[o.rings[i]],function()
+                    if ruins.turn_ring(r,index) then record() end
+                    draw_ruin(self)
+                end)
+            end
+        end
+        if not o.taken and aligned then
+            button(self,890,293,358,"Забрать карту неба",function()
+                local ok=ruins.take_chart(r,w,contracts.cargo_limit(w))
+                local saved=ok and record()
+                if ok then probe(self,"OBSERVATORY CHART cargo=%d value=%d",w.cargo,w.value) end
+                draw_ruin(self,not ok and "Рюкзак заполнен."
+                    or saved and "Доставьте карту на корабль." or "Карта взята. Сохранение недоступно.")
+            end)
+        end
+        button(self,890,237,358,"В распределительную",function() go("hall") end)
+        probe(self,"OBSERVATORY RINGS %d,%d,%d target=%d,%d,%d",o.rings[1],o.rings[2],o.rings[3],
+            o.target[1],o.target[2],o.target[3])
     else
         local detail=r.retrieved and "Архив уже в рюкзаке." or "Архив займёт одно место в рюкзаке."
         text(self,383,303,detail,.78,WHITE)
@@ -1979,6 +2046,7 @@ landing=function(self,contract_id)
     candidate.expeditions=candidate.expeditions+1
     local w=expedition.new(genesis.expedition_seed(candidate.seed,planet,candidate.expeditions),planet,candidate.module,profile.survey_enabled(candidate),candidate.eridan_signal_done==true,profile.cargo_rig(candidate),guardian.available(candidate,planet),profile.scout_rig(candidate),profile.guard_rig(candidate),profile.clamp_installed(candidate),ice_echo.available(candidate,planet),field_journal.stage(candidate)>=4,profile.membrane_installed(candidate))
     w.contract=contract_id
+    if w.ruin and profile.observatory_available(candidate) then ruins.enable_observatory(w.ruin,w.seed) end
     candidate.active=encode_checkpoint(w,candidate.expeditions)
     if not candidate.active or not storage.save(candidate) then
         gui.set_text(self.notice,"Ошибка сохранения. Повторите попытку."); return false
@@ -2064,6 +2132,7 @@ settle=function(self)
     local new_record=field_journal.record_core(candidate,w)
     local echo_record=field_journal.record_echo(candidate,w)
     local membrane_record=profile.bank_membrane(candidate,w)
+    local chart_record=profile.bank_chart(candidate,w)
     local function bank()
         if confirmed then return true end
         local ok,mirrored=storage.save(candidate,true)
@@ -2096,6 +2165,10 @@ settle=function(self)
             gui.set_text(notice,"Мембрана доставлена: вкладыш доступен в мастерской.")
             probe(self,"MEMBRANE BANKED")
         end
+        if chart_record then
+            gui.set_text(notice,"Карта неба доставлена: обсерватория отмечена в журнале.")
+            probe(self,"OBSERVATORY CHART BANKED")
+        end
         probe(self,"TERMINAL BACKUP saved=%s",tostring(not not mirrored))
         return true
     end
@@ -2106,7 +2179,7 @@ settle=function(self)
         if self.state.current~="SETTLEMENT" or self.world~=w or not bank() then return false end
         assert(state.transition(self.state,"SHIP")); self.world=nil; self.confirm=nil; ship(self); return true
     end
-    if echo_record or membrane_record then
+    if echo_record or membrane_record or chart_record then
         button(self,510,220,236,"На корабль",confirm)
         button(self,772,220,268,"Открыть журнал",function()
             if confirm() then draw_field_journal(self) end

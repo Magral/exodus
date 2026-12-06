@@ -1082,3 +1082,55 @@ do
     data.membrane=nil
     assert(not cp.restore(data,installed,catalog))
 end
+
+-- A new eligible forest run can bank the chart once. Started old runs
+-- restore without the new room; the station and older relay seeds stay put.
+do
+    local ruins=require "world.ruins"
+    local g=require "world.genesis"
+    local checkpoint=require "world.checkpoint"
+    local pilot=profile.new(4322)
+    pilot.expeditions=1
+    pilot.eridan_signal_done,pilot.eridan_thermal_done,pilot.guardian_core_logged=true,true,true
+    pilot.echo_logged,pilot.membrane_ready=true,true
+    local catalog=g.catalog(pilot.seed)
+    local forest=catalog[1].planets[4]
+    local seed=g.expedition_seed(pilot.seed,forest,1)
+    local w=e.new(seed,forest)
+    local legacy=assert(checkpoint.capture(w,1))
+    assert(profile.observatory_available(pilot))
+    assert(not assert(checkpoint.restore(legacy,pilot,catalog)).ruin.observatory)
+    local r=w.ruin
+    local west,east=r.west_key,r.east_key
+    ruins.enable_observatory(r,seed)
+    assert(r.west_key==west and r.east_key==east)
+    assert(ruins.move(r,"hall"))
+    assert(not ruins.move(r,"observatory") and not ruins.turn_ring(r,1))
+    for _,side in ipairs({"west","east"}) do
+        assert(ruins.move(r,side) and ruins.align(r,r[side.."_key"]) and ruins.move(r,"hall"))
+    end
+    assert(ruins.move(r,"observatory") and not ruins.chart_aligned(r.observatory))
+    assert(ruins.turn_ring(r,1))
+    local partial=assert(checkpoint.capture(w,1))
+    w=assert(checkpoint.restore(partial,pilot,catalog))
+    r=w.ruin
+    assert(r.observatory.rings[1]==2 and r.room=="entry")
+    assert(ruins.move(r,"hall") and ruins.move(r,"observatory"))
+    for i=1,3 do
+        for _=1,2 do
+            if r.observatory.rings[i]~=r.observatory.target[i] then assert(ruins.turn_ring(r,i)) end
+        end
+    end
+    assert(ruins.chart_aligned(r.observatory))
+    assert(not ruins.take_chart(r,w,0))
+    assert(ruins.take_chart(r,w,w.capacity) and not ruins.take_chart(r,w,w.capacity))
+    local captured=assert(checkpoint.capture(w,1))
+    local reopened=assert(checkpoint.restore(captured,pilot,catalog))
+    assert(reopened.cargo==1 and reopened.value==ruins.chart_value and e.inventory(reopened)[1].kind==11)
+    assert(not profile.bank_chart(pilot,reopened))
+    reopened.outcome="extracted"
+    assert(profile.bank_chart(pilot,reopened) and not profile.bank_chart(pilot,reopened))
+    assert(profile.copy(pilot).chart_logged and not checkpoint.restore(captured,pilot,catalog))
+    local not_eligible=profile.new(4322); not_eligible.expeditions=1
+    assert(not checkpoint.restore(captured,not_eligible,catalog))
+end

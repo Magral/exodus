@@ -54,6 +54,15 @@ function M.bank_membrane(p,w)
     p.membrane_ready=true
     return true
 end
+function M.observatory_available(p)
+    return M.membrane_ready(p) and p.chart_logged~=true
+end
+function M.bank_chart(p,w)
+    if w.outcome~="extracted" or not M.observatory_available(p)
+        or not w.ruin or not w.ruin.observatory or not w.ruin.observatory.taken then return false end
+    p.chart_logged=true
+    return true
+end
 function M.bank_parts(p,w)
     if w.outcome~="extracted" then return 0 end
     local before=M.parts(p)
@@ -68,6 +77,7 @@ function M.copy(p)
     return { schema = p.schema, seed = p.seed, credits = p.credits, archives = uint(p.archives) and p.archives or 0,
         parts = M.parts(p), clamp_built = p.clamp_built == true, clamp_installed = M.clamp_installed(p),
         membrane_ready = M.membrane_ready(p), membrane_installed = M.membrane_installed(p),
+        chart_logged = M.membrane_ready(p) and p.chart_logged==true or nil,
         revision = p.revision, expeditions = p.expeditions, module = M.equipped(p),
         resonator_owned = p.resonator_owned == true,
         eridan_signal_done = p.eridan_signal_done == true,

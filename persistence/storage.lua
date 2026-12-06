@@ -19,6 +19,7 @@ local function write(slot,p)
         and check.expeditions==p.expeditions and check.module==p.module
         and check.active==p.active and check.archives==p.archives
         and check.membrane_ready==p.membrane_ready and check.membrane_installed==p.membrane_installed
+        and check.chart_logged==p.chart_logged
         and check.parts==p.parts and check.clamp_built==p.clamp_built and check.clamp_installed==p.clamp_installed
         and check.resonator_owned==p.resonator_owned
         and check.eridan_signal_done==p.eridan_signal_done and check.eridan_thermal_done==p.eridan_thermal_done
