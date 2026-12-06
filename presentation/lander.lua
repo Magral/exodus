@@ -41,6 +41,26 @@ local faces={
     {0xaf7840,10, 77,42, 84,36, 89,38, 88,40, 83,39, 78,45},
     {0x213341,6, 71,55, 77,55, 80,61, 76,64, 72,61},
     {0x7cd4ee,6, 73,56, 76,56, 78,60, 76,62, 74,60},
+    -- Recessed service panels follow the hull planes, not the screen axes.
+    {0x3e494d,9, 17,43, 25,40, 30,46, 22,49},
+    {0x84918f,9, 18,43, 25,41, 28,45, 22,47},
+    {0x37434a,6, 19,56, 27,58, 29,61, 21,59},
+    {0x3c4749,7, 37,47, 49,44, 54,46, 42,49},
+    {0x91968a,7, 38,47, 48,45, 51,46, 42,48},
+    {0x39464d,7, 65,55, 74,52, 73,56, 66,59},
+    {0xa8aca1,6, 66,55, 72,53, 72,54, 66,57},
+    -- The cockpit frame, canopy reflections and separate instrument ports.
+    {0xced4c6,5, 38,23, 55,23, 55,24, 38,24},
+    {0x19333e,4, 55,25, 57,26, 55,31, 53,31},
+    {0xb4dae2,5, 42,26, 49,26, 51,27, 44,27},
+    {0x22343c,6, 8,43, 13,41, 21,38, 21,40, 12,44},
+    {0x94a2a3,5, 8,42, 13,40, 21,37, 21,38, 12,43},
+    {0x283941,7, 82,45, 88,42, 88,44, 82,47, 77,50, 77,48},
+    {0xa0aaa6,5, 82,44, 88,41, 88,42, 82,46, 77,49, 77,48},
+    -- Warm guidance lamps remain local to the boarding ramp.
+    {0xc98d49,6, 43,57, 45,56, 45,59, 43,60},
+    {0xffd49a,4, 43,57, 44,57, 44,58, 43,59},
+    {0xeeb266,5, 62,55, 64,55, 65,58, 64,59},
     {0x313533,6, 34,41, 47,39, 48,41, 35,43},
     {0xb0a68d,5, 34,43, 48,41, 48,42, 35,44},
     {0x9f4d36,5, 86,52, 90,50, 90,52, 86,55}
@@ -70,7 +90,12 @@ function M.rasterize(size)
         local r,g,b=math.floor(base/65536),math.floor(base/256)%256,base%256
         for y=miny,maxy-1 do
             for x=minx,maxx-1 do
-                local light=math.floor(f[2]*(.75-(y-miny)/math.max(1,maxy-miny)))+(x*17+y*23+x*y)%7-3
+                -- Deterministic low-contrast surface wear at two spatial scales.
+                -- Applied only to existing painted surfaces, with restrained contrast.
+                local grain=(x*17+y*23+x*y)%7-3
+                local mottled=(math.floor(x/3)*31+math.floor(y/3)*17+math.floor(x/3)*math.floor(y/3)*7)%5-2
+                local weather=f[2]>=9 and mottled or 0
+                local light=math.floor(f[2]*(.75-(y-miny)/math.max(1,maxy-miny)))+grain+weather
                 local value=channel(r+light)*65536+channel(g+light)*256+channel(b+light)
                 for iy,dy in ipairs(offsets) do
                     for ix,dx in ipairs(offsets) do
