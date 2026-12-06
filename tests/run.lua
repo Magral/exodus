@@ -1183,3 +1183,25 @@ do
     no_chart.chart_logged,no_chart.relay_logged=nil,nil
     assert(not checkpoint.restore(captured,no_chart,catalog))
 end
+
+-- The hangar and field share one deterministic procedural lander.
+do
+    local lander=require "presentation.lander"
+    local a=lander.rasterize(96)
+    assert(#a==96*96*4 and a==lander.rasterize(96))
+    local opaque,partial,clear=0,0,0
+    local warm,cool=0,0
+    for i=1,#a,4 do
+        local r,g,b,alpha=a:byte(i,i+3)
+        if alpha==0 then
+            assert(r==0 and g==0 and b==0)
+            clear=clear+1
+        elseif alpha==255 then
+            opaque=opaque+1
+            if r>180 and r>g+20 and g>b+20 then warm=warm+1 end
+            if b>r+40 and g>r+30 then cool=cool+1 end
+        else partial=partial+1 end
+    end
+    assert(opaque>1500 and clear>1500 and partial>20)
+    assert(warm>10 and cool>10)
+end
