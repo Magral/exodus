@@ -69,6 +69,35 @@ function M.arch(paint,ellipse,x,y,rng)
     ellipse(x-2,y-14,51,29,53,113,102,.40)
     local salt=rng:integer(1,11111)
     local spring=y-34
+    -- Broken buttresses behind the main arch. Build the sunlit edges and
+    -- recessed joints separately so the stone reads as depth rather than noise.
+    for side=-1,1,2 do
+        local xx=x+side*45-(side<0 and 8 or 0)
+        local foot=y-5+(side<0 and 2 or 0)
+        local height=(side<0 and 42 or 33)+(salt+side)%5
+        local top=foot-height
+        ellipse(xx+8,foot+3,17,7,24,29,25,.75)
+        poly(paint,{{xx,top+2},{xx+6,top},{xx+14,top+4},{xx+11,foot},
+            {xx-1,foot},{xx-3,foot-13}},82,84,71,1,salt+side)
+        poly(paint,{{xx+6,top},{xx+14,top+4},{xx+21,top-1},{xx+12,top-5}},
+            133,137,112,1,salt+15+side)
+        poly(paint,{{xx+14,top+4},{xx+21,top-1},{xx+18,foot-6},{xx+11,foot}},
+            48,58,50,1,salt+19+side)
+        poly(paint,{{xx,top+4},{xx+3,top+3},{xx+1,foot-7},{xx-1,foot-9}},
+            133,128,100,.71,salt+27+side)
+        for k=1,4 do
+            local yy=top+k*height/5+(salt+k+side)%3-1
+            poly(paint,{{xx+1,yy},{xx+13,yy+1},{xx+18,yy-3},{xx+18,yy-1},
+                {xx+12,yy+3},{xx+1,yy+2}},27,41,37,.79)
+        end
+        local chip=top+height*.56
+        poly(paint,{{xx+6,chip},{xx+12,chip-4},{xx+10,chip+3},{xx+5,chip+8}},
+            45,59,46,.76,salt+33+side)
+        for i=0,3 do
+            local yy=top+4+i*8
+            ellipse(xx-1+i%2*4,yy,2.4+i%2,3.8,84,103,54,.58)
+        end
+    end
     -- Staggered broken walls behind the portal, lit from above and left.
     for side=-1,1,2 do
         for j=0,2 do
@@ -141,8 +170,8 @@ function M.arch(paint,ellipse,x,y,rng)
     end
     for side=-1,1,2 do
         local xx=x+side*22
-        local spill=side==1 and .57 or .72
-        ellipse(xx,y-25,10,14,55,120,99,.33)
+        local spill=side==1 and .66 or .82
+        ellipse(xx,y-25,7,15,51,127,116,.36)
         poly(paint,{{xx-1,y-36},{xx+1,y-35},{xx+1,y-17},{xx-1,y-17}},
             43,58,50,.87,salt+side)
         for k=0,2 do
