@@ -227,6 +227,12 @@ finish_probe() {
 }
 
 start_phase landscape-16x9 540x960 960 540 "READY credits=0 expeditions=0 module=pulse"
+tap 207 185
+wait_log "SHIP MANIFEST credits=0 parts=0 archives=0 core=false echo=false membrane=false chart=false"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-manifest-empty.png"
+tap 314 117
+sleep .35
 tap 475 308
 wait_log "MODULE UNAVAILABLE id=resonator"
 tap 805 308
@@ -404,6 +410,10 @@ adb exec-out screencap -p > "$reports/$phase-abandoned.png"
 finish_probe
 
 start_phase landscape-20x9-after-abandon 720x1600 1600 720 "READY credits=20 expeditions=4 module=arc"
+tap 207 185
+wait_log "SHIP MANIFEST credits=20"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-manifest-after-abandon.png"
 grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
     report_error "A finished expedition was restored instead of the ship"
 finish_probe
@@ -884,5 +894,11 @@ wait_log "FIELD JOURNAL stage=5"
 wait_log "OBSERVATORY JOURNAL banked=true"
 sleep .35
 adb exec-out screencap -p > "$reports/$phase-journal.png"
+tap 437 113
+sleep .35
+tap 207 185
+wait_log "SHIP MANIFEST credits=32 parts=0 archives=0 core=true echo=true membrane=true chart=true"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-manifest-banked.png"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner, Echo and observatory'
