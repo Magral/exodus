@@ -779,5 +779,9 @@ tap 826 113
 wait_log "JOURNAL ROUTE planet=1:2 target=pressure"
 wait_log "PLANET system=1 orbit=2 landable=true"
 adb exec-out screencap -p > "$reports/$phase-pressure-route.png"
+tap 810 200
+wait_log "LANDED seed="
+wait_log "PRESSURE NAV objective=station"
+adb exec-out screencap -p > "$reports/$phase-pressure-radar.png"
 finish_probe
 echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner and Echo'

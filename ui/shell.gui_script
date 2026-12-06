@@ -793,13 +793,20 @@ local function create_hud(self)
     local player=disc(self,7,WHITE)
     map_position(station,self.world.ship)
     local anchor,_,is_station=ruin_site(self)
+    local pressure_mark
+    if anchor and is_station and self.world.frozen_station.pressure and field_journal.stage(self.profile)==4 then
+        pressure_mark=disc(self,17,AMBER)
+        gui.set_inner_radius(pressure_mark,6)
+        map_position(pressure_mark,anchor)
+    end
     if anchor then
         local ruins_mark=rect(self,0,0,is_station and 8 or 7,7,is_station and color(.45,.87,.96) or AMBER)
         if not is_station then gui.set_rotation(ruins_mark,vmath.vector3(0,0,45)) end
         map_position(ruins_mark,anchor)
     end
     self.hud={hp=hp,shield=shield,cargo=cargo,threat=threat,extraction=extraction,player=player,home_signal=home_signal,
-        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark,guardian_mark=guardian_mark,echo_mark=echo_mark}
+        ice_marks=ice_marks,ice_remaining=ice_remaining,biome_caption=biome_caption,beacon_mark=beacon_mark,anomaly_mark=anomaly_mark,guardian_mark=guardian_mark,echo_mark=echo_mark,
+        pressure_mark=pressure_mark}
     -- Do not place the tap target inside Android's transient bottom system bar.
     local pause=rect(self,1108,80,180,44,color(.035,.070,.090,.96))
     rect(self,1108,98,156,1,color(.25,.45,.47,.70))
@@ -846,7 +853,9 @@ local function refresh_snow(self,time)
     self.snow_time=time
     local gust=spindrift.gust(self.snow,time)
     local caption=gust>=.49 and "ПОРЫВЫ СНЕГА" or "ПОЗЁМКА"
-    if not self.world.contract then readout(self.hud.biome_caption,self.world.planet.biome_label.." · "..caption) end
+    if not self.world.contract and not self.hud.pressure_mark then
+        readout(self.hud.biome_caption,self.world.planet.biome_label.." · "..caption)
+    end
     for i,band in ipairs(self.snow.bands) do
         local x,y,w,h,alpha=spindrift.position(self.snow,band,time,gust)
         local gx,gy,scale=ground({x=x,y=y})
@@ -1077,6 +1086,18 @@ local function refresh(self,dt)
             gui.set_text(hud.biome_caption,status)
             gui.set_color(hud.biome_caption,record and beacon and GREEN or AMBER)
             probe(self,"CONTRACT OBJECTIVES station=%s beacon=%s",tostring(record),tostring(beacon))
+        end
+    end
+    if hud.pressure_mark then
+        local carrying=w.frozen_station.pressure.taken==true
+        local target=carrying and "ship" or "station"
+        if target~=hud.pressure_target then
+            hud.pressure_target=target
+            gui.set_enabled(hud.pressure_mark,not carrying)
+            readout(hud.biome_caption,carrying and "МЕМБРАНА В ГРУЗЕ · К КАТЕРУ" or "ЦЕЛЬ · НАПОРНАЯ КАМЕРА")
+            gui.set_color(hud.biome_caption,carrying and GREEN or AMBER)
+            readout(hud.ruin_hint,carrying and "Радар: зелёное кольцо — катер" or "Радар: янтарное кольцо — станция")
+            probe(self,"PRESSURE NAV objective=%s",target)
         end
     end
     update_meter(hud.hp,w.player.hp,expedition.max_hp)
@@ -1472,6 +1493,7 @@ draw_world=function(self)
     if self.world.guardian then hint="Радар: сиреневый ромб — страж архива" end
     if self.world.anomaly then hint="Радар: ромбы — жилы · жёлтый — маяк · сиреневый круг — разлом" end
     if self.world.echo then hint="Радар: голубое кольцо — Эхо станции" end
+    if self.hud.pressure_mark then hint="" end
     rect(self,555,80,540,32,color(.022,.035,.048,.89))
     local hint_node=text(self,555,80,hint,.57,MUTED)
     if anchor then
