@@ -103,6 +103,33 @@ function M.arch(paint,ellipse,x,y,rng,compact)
     ellipse(x-2,y-14,51,29,53,113,102,.40)
     local salt=rng:integer(1,11111)
     local spring=y-34
+    -- A recessed inner vault and brighter stone cut make the threshold
+    -- visible against the forest; the entrance/target still uses the anchor.
+    local function vault(px,py)
+        local nx=(px-x-3)/22
+        local ny=(spring-py)/18
+        return math.abs(nx)<1 and py<y-12 and
+            (ny<=0 or nx*nx+ny*ny<1)
+    end
+    for py=spring-18,y-13 do
+        for px=x-19,x+25 do
+            if vault(px,py) then
+                local depth=math.max(0,math.min(1,(y-12-py)/39))
+                local grain=((px*19+py*53+salt)%17-8)*.72
+                local cool=math.max(0,1-math.abs(px-x-3)/19)*.55
+                paint(px,py,19-depth*6+grain,29-depth*8+grain+cool*17,
+                    30-depth*6+grain+cool*23,.78)
+            end
+        end
+    end
+    for tread=1,5 do
+        local yy=y-15-tread*2.7
+        local step_width=20-tread*1.6
+        poly(paint,{{x+3-step_width,yy},{x+3+step_width,yy},{x+2+step_width,yy+2},
+            {x+4-step_width,yy+2}},54+tread*2,74+tread*2,69+tread*2,.72,salt+tread*23)
+        poly(paint,{{x+4-step_width,yy+2},{x+2+step_width,yy+2},{x+1+step_width,yy+3},
+            {x+5-step_width,yy+3}},16,31,34,.54)
+    end
     -- Broken buttresses behind the main arch. Build the sunlit edges and
     -- recessed joints separately so the stone reads as depth rather than noise.
     for side=-1,1,2 do
@@ -225,6 +252,19 @@ function M.arch(paint,ellipse,x,y,rng,compact)
             local u=point(a-.037,25.5,0,0)
             ellipse(p[1],p[2],4,2.4,50,151,131,.40)
             poly(paint,{p,q,u},108,206,176,.68)
+        end
+    end
+    -- Islands of patina and one broken luminous groove on the inner bevel.
+    -- Hue and debris are local to the art and consume no placement draws.
+    for i=0,28 do
+        local a=.36+i*2.36/28
+        local p=point(a,24.3,0,0)
+        local q=point(a+.063,24.3,0,0)
+        local r=point(a+.067,25.9,0,0)
+        local j=point(a-.006,25.9,0,0)
+        if (salt+i*11)%17>4 then
+            ellipse(p[1],p[2],4.7,3.8,43,159,144,.29)
+            poly(paint,{p,q,r,j},111,205,188,.84)
         end
     end
     -- Creepers hang from two damaged courses. Seed offsets preserve variation
