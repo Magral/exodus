@@ -1364,9 +1364,9 @@ draw_world=function(self)
     gui.set_enabled(fill,false)
     -- Park the visual hull beyond the marked boarding circle, not on the
     -- explorer's spawn point. The ring and radar use the original ship point.
-    place(artwork(self,"ground_shadow",0,0,108,38),sx,sy,ss,-6,32)
-    place(artwork(self,"ship",0,0,124,104),sx,sy,ss,-8,49)
-    text(self,sx-8*ss,sy+91*ss,"Корабль",.65)
+    place(artwork(self,"ground_shadow",0,0,126,40),sx,sy,ss,-13,36)
+    place(artwork(self,"ship",0,0,150,125),sx,sy,ss,-15,63)
+    text(self,sx-15*ss,sy+116*ss,"Корабль",.65)
     local prompt=text(self,sx,yb-12,"Ждите в круге",.47,color(.62,.86,.81))
     gui.set_enabled(prompt,false)
     self.extraction_pad={rim=rim,fill=fill,prompt=prompt,lamps=lamps}
