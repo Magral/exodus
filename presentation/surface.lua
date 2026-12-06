@@ -227,7 +227,6 @@ function M.rasterize(w, checkpoint)
     -- the portal, the falls and the guaranteed first pickup clear.
     local grass=rng:fork("eridan.trail.meadow.v1")
     for group=1,36 do
-        if group==19 then checkpoint() end
         local x=grass:integer(43,M.width-22)
         local side=group%2==0 and 1 or -1
         local y=floor(trail_y[x])+side*grass:integer(19,46)
