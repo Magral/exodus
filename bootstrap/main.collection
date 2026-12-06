@@ -1,5 +1,9 @@
 name: "main"
 embedded_instances {
   id: "shell"
-  data: "components { id: \"gui\" component: \"/ui/shell.gui\" }"
+  data: "components { id: \"gui\" component: \"/ui/shell.gui\" }\n"
+  "embedded_components { id: \"eridan_forest\" type: \"sound\" data: \"sound: \\\"/assets/audio/eridan_forest.ogg\\\"\\nlooping: 1\\nloopcount: 0\\n\" }\n"
+  "embedded_components { id: \"eridan_ice\" type: \"sound\" data: \"sound: \\\"/assets/audio/eridan_ice.ogg\\\"\\nlooping: 1\\nloopcount: 0\\n\" }\n"
+  "embedded_components { id: \"cargo_pickup\" type: \"sound\" data: \"sound: \\\"/assets/audio/cargo_pickup.ogg\\\"\\nlooping: 0\\nloopcount: 0\\n\" }\n"
+  "embedded_components { id: \"cargo_secured\" type: \"sound\" data: \"sound: \\\"/assets/audio/cargo_secured.ogg\\\"\\nlooping: 0\\nloopcount: 0\\n\" }\n"
 }

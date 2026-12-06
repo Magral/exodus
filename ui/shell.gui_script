@@ -26,6 +26,7 @@ local orbit = require "presentation.orbit"
 local texture_cache = require "visual_core.texture_cache"
 local TOUCH, POINTER, TOUCH_SOURCE = hash("touch"), hash("pointer"), hash("touch")
 local ox,oy=80,100
+local audio_settings = require "persistence.audio_settings"
 local function v(x,y) return vmath.vector3(x,y,0) end
 local function color(r,g,b,a) return vmath.vector4(r,g,b,a or 1) end
 local WHITE=color(.85,.93,.97)
@@ -50,6 +51,23 @@ end
 -- Only enabled by the isolated emulator package. No input or simulation is bypassed.
 local function probe(self,format,...)
     if self.touch_probe then print("EXODUS TOUCH "..string.format(format,...)) end
+end
+local function sync_audio(self)
+    local target
+    if self.audio_enabled and self.audio_focused and self.state.current=="EXPEDITION"
+        and not self.state.paused and self.world and not self.world.outcome then
+        target=self.world.ice_shelves and "#eridan_ice" or "#eridan_forest"
+    end
+    if target==self.audio_loop then return end
+    if self.audio_loop then sound.stop(self.audio_loop) end
+    self.audio_loop=target
+    if target then sound.play(target,{gain=.54}) end
+    probe(self,"FIELD AUDIO ambience=%s",target or "off")
+end
+local function audio_cue(self,component)
+    if not self.audio_enabled or not self.audio_focused then return end
+    sound.play(component,{gain=.62})
+    probe(self,"FIELD AUDIO cue=%s",component)
 end
 local function release(self)
     local touch=self.pointer==TOUCH
@@ -191,6 +209,15 @@ ship=function(self)
     end
     button(self,640,225,330,"Карта системы",function() assert(state.transition(self.state,"STAR_MAP")); map(self) end)
     button(self,640,145,330,"Проверить версию",function() check_release(self) end)
+    local audio_notice
+    audio_notice=button(self,1073,145,204,self.audio_enabled and "Звук: вкл." or "Звук: выкл.",function()
+        local wanted=not self.audio_enabled
+        if not audio_settings.save(wanted) then gui.set_text(audio_notice,"Не сохранено"); return end
+        self.audio_enabled=wanted
+        sync_audio(self)
+        gui.set_text(audio_notice,wanted and "Звук: вкл." or "Звук: выкл.")
+        probe(self,"FIELD AUDIO enabled=%s",tostring(wanted))
+    end)
     self.release_notice=text(self,640,90,self.release_status or ("Версия "..self.installed_version),.72,color(.64,.79,.80))
 end
 draw_field_journal=function(self)
@@ -616,6 +643,7 @@ end
 local function draw_pause(self)
     release(self)
     state.pause(self.state,true)
+    sync_audio(self)
     local saved=save_checkpoint(self)
     probe(self,"PAUSE x=%.1f",self.world.player.x)
     local first_overlay, world_buttons=#self.nodes+1,self.buttons
@@ -1877,6 +1905,7 @@ settle=function(self)
         end
         confirmed=true
         self.profile=candidate
+        if extracted then audio_cue(self,"#cargo_secured") end
         probe(self,"SAVED credits=%d expeditions=%d",candidate.credits,candidate.expeditions)
         if extracted and w.frozen_station and w.frozen_station.retrieved then
             probe(self,"STATION RECORD BANKED archives=%d",candidate.archives)
@@ -1919,9 +1948,12 @@ settle=function(self)
     self.confirm=confirm
 end
 local function step_frame(self,dt)
+    sync_audio(self)
     if self.state.current=="LOADING" then load_sector(self); return end
     if self.state.current~="EXPEDITION" or self.state.paused then return end
+    local cargo=self.world.cargo
     clock.advance(self.clock,dt,function(fixed) expedition.step(self.world,fixed) end)
+    if not self.world.outcome and self.world.cargo>cargo then audio_cue(self,"#cargo_pickup") end
     refresh(self,dt)
     if self.world.outcome then settle(self)
     elseif self.world.time-self.checkpoint_attempt>=15 then
@@ -1975,6 +2007,7 @@ function init(self)
     gui.set_safe_area_mode(gui.SAFE_AREA_BOTH)
     self.nodes={}; self.buttons={}; self.state=state.new(); self.clock=clock.new()
     self.touch_probe=sys.get_config_int("exodus.touch_probe",0)==1
+    self.audio_enabled,self.audio_focused=audio_settings.load(),true
     if sys.get_config_int("exodus.smoke",0)==1 then self.smoke=coroutine.create(smoke) end
     self.installed_version=sys.get_config_string("project.version","")
     self.profile=storage.load() or profile.new((self.touch_probe or self.smoke) and 4322 or math.floor(os.time())%2147483646)
@@ -1982,6 +2015,17 @@ function init(self)
     self.system_index,self.planet_index=1,4
     assert(state.transition(self.state,"SHIP")); ship(self)
     window.set_listener(function(instance,event)
+        if event==window.WINDOW_EVENT_FOCUS_LOST then
+            instance.audio_focused=false
+            sync_audio(instance)
+            if instance.audio_enabled then
+                sound.stop("#cargo_pickup")
+                sound.stop("#cargo_secured")
+            end
+        elseif event==window.WINDOW_EVENT_FOCUS_GAINED then
+            instance.audio_focused=true
+            sync_audio(instance)
+        end
         if event==window.WINDOW_EVENT_FOCUS_LOST or event==window.WINDOW_EVENT_RESIZED then
             release(instance)
             if event==window.WINDOW_EVENT_FOCUS_LOST then
