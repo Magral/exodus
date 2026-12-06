@@ -406,7 +406,7 @@ function M.rasterize(w, checkpoint)
         local pigment=fungi:integer(1,151)
         local in_water=((x-basin_x)/118)^2+((y-basin_y+14)/56)^2<1
         if not in_water and not frames_landmark(x,y,size*.85)
-            and abs(y-trail_y[x])>37 and clear_ground(w,x,y,size*.93) then
+            and abs(y-trail_y[x])>37 and clear_ground(w,x,y-size*.19,size*1.09) then
             fungal_grove.draw(paint,ellipse,x,y,size,pigment)
         end
         checkpoint()
