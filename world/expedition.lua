@@ -54,22 +54,31 @@ end
 M.beacon_scan_seconds=1.15
 M.survey_scan_seconds=.75
 M.survey_extract_factor=1.25
-function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp,echo_enabled,pressure_enabled,membrane)
-    local rng = random.new(seed)
+-- Use the same equipment and planet rules on the map and in the expedition.
+function M.flight_loadout(planet,survey,cargo_rig,scout_rig,guard_rig,field_clamp,membrane)
     cargo_rig=cargo_rig==true
     scout_rig=not cargo_rig and scout_rig==true
     guard_rig=not cargo_rig and not scout_rig and guard_rig==true
-    local shield_limit=guard_rig and M.guard_rig_shield or M.max_shield
     local speed,extract_time=M.flight_conditions(planet,cargo_rig,scout_rig)
     survey=survey==true
     if survey then extract_time=extract_time*M.survey_extract_factor end
     field_clamp=field_clamp==true
     membrane=not field_clamp and membrane==true and M.membrane_allowed(planet) or false
     if field_clamp then extract_time=extract_time*M.clamp_extract_factor end
-    local w = { seed = seed, planet = planet, module=loadout.id(module), speed = speed, extract_time = extract_time, time = 0, cargo = 0, value = 0, threat = 0,
-        cargo_rig=cargo_rig, scout_rig=scout_rig, guard_rig=guard_rig, shield_limit=shield_limit, capacity=M.cargo_capacity(cargo_rig,scout_rig,guard_rig,field_clamp or membrane),
-        field_clamp=field_clamp, membrane=membrane,
-        survey=survey, scan_time=survey and M.survey_scan_seconds or M.beacon_scan_seconds,
+    return {speed=speed,extract_time=extract_time,
+        shield_limit=guard_rig and M.guard_rig_shield or M.max_shield,
+        capacity=M.cargo_capacity(cargo_rig,scout_rig,guard_rig,field_clamp or membrane),
+        cargo_rig=cargo_rig,scout_rig=scout_rig,guard_rig=guard_rig,
+        field_clamp=field_clamp,membrane=membrane,survey=survey}
+end
+function M.new(seed,planet,module,survey,anomaly_enabled,cargo_rig,guardian_enabled,scout_rig,guard_rig,field_clamp,echo_enabled,pressure_enabled,membrane)
+    local rng=random.new(seed)
+    local load=M.flight_loadout(planet,survey,cargo_rig,scout_rig,guard_rig,field_clamp,membrane)
+    local shield_limit=load.shield_limit
+    local w = { seed = seed, planet = planet, module=loadout.id(module), speed = load.speed, extract_time = load.extract_time, time = 0, cargo = 0, value = 0, threat = 0,
+        cargo_rig=load.cargo_rig, scout_rig=load.scout_rig, guard_rig=load.guard_rig, shield_limit=shield_limit, capacity=load.capacity,
+        field_clamp=load.field_clamp, membrane=load.membrane,
+        survey=load.survey, scan_time=load.survey and M.survey_scan_seconds or M.beacon_scan_seconds,
         ship = { x=M.ship_x, y=M.ship_y },
         player = { x=M.ship_x, y=M.ship_y, hp=M.max_hp, shield=shield_limit, cooldown=0 },
         resources = {}, enemies = {}, tiles = {}, extraction = 0, shot = nil }
