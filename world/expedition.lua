@@ -2,6 +2,7 @@
 local random = require "visual_core.random"
 local navigation = require "world.sector_navigation"
 local loadout = require "world.loadout"
+local contracts = require "world.contracts"
 local ruins = require "world.ruins"
 local frozen_station = require "world.frozen_station"
 local ice_anomaly = require "world.ice_anomaly"
@@ -265,7 +266,7 @@ function M.step(w, dt)
         move(p,w.target_x,w.target_y,w.speed,dt,w.ice_shelves)
     end
     for _,r in ipairs(w.resources) do
-        if not r.story and not r.taken and w.cargo < w.capacity and dist2(p,r) <= 23^2 then
+        if not r.story and not r.taken and dist2(p,r)<=23^2 and w.cargo<contracts.cargo_limit(w) then
             collect(w,r)
         end
     end
@@ -275,7 +276,7 @@ function M.step(w, dt)
         if d<=ice_anomaly.radius^2 and ice_anomaly.crossed_pulse(previous_time,w.time) then
             w.anomaly_hit=true
             hurt(p,w.membrane and M.membrane_anomaly_damage or M.anomaly_damage)
-        elseif d<=ice_anomaly.pickup^2 and w.cargo<w.capacity and ice_anomaly.phase(w.time)=="recover" then
+        elseif d<=ice_anomaly.pickup^2 and w.cargo<contracts.cargo_limit(w,"ice_anomaly") and ice_anomaly.phase(w.time)=="recover" then
             collect(w,anomaly)
         end
     end
@@ -283,7 +284,7 @@ function M.step(w, dt)
     if beacon and not beacon.taken then
         local dx,dy=p.x-previous_x,p.y-previous_y
         beacon.near=dist2(p,beacon)<=34^2
-        if beacon.near and w.cargo<w.capacity and dx*dx+dy*dy<=(w.speed*dt*.22)^2 then
+        if beacon.near and w.cargo<contracts.cargo_limit(w,"beacon") and dx*dx+dy*dy<=(w.speed*dt*.22)^2 then
             beacon.scan=math.min(w.scan_time,(beacon.scan or 0)+dt)
             if beacon.scan>=w.scan_time then collect(w,beacon) end
         else
@@ -298,7 +299,7 @@ function M.step(w, dt)
         local d,struck=guardian.update(warden,p,dt)
         if struck then hurt(p,guardian.phase(warden)==1 and 18 or 25) end
         if d<best and guardian.cue(warden)=="open" then nearest,best=warden,d end
-        if warden.hp==0 and not warden.taken and w.cargo<w.capacity and d<=guardian.pickup^2 then
+        if warden.hp==0 and not warden.taken and w.cargo<contracts.cargo_limit(w) and d<=guardian.pickup^2 then
             collect(w,warden)
         end
     end
@@ -308,7 +309,7 @@ function M.step(w, dt)
         if struck then hurt(p,ice_echo.phase(echo)==1 and 18 or 23) end
         if d<best and ice_echo.cue(echo)=="open"
             and navigation.clear_segment(w.ice_shelves,p.x,p.y,echo.x,echo.y) then nearest,best=echo,d end
-        if echo.hp==0 and not echo.taken and w.cargo<w.capacity and d<=ice_echo.pickup^2 then
+        if echo.hp==0 and not echo.taken and w.cargo<contracts.cargo_limit(w) and d<=ice_echo.pickup^2 then
             collect(w,echo)
         end
     end
