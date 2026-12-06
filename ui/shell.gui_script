@@ -1182,6 +1182,10 @@ local function refresh(self,dt)
         readout(hud.extraction,w.cargo>=w.capacity and "Груз заполнен" or hint)
     elseif guardian_hint then
         readout(hud.extraction,guardian_hint)
+    elseif hud.pressure_target=="station" then
+        readout(hud.extraction,"К станции · радар")
+    elseif hud.pressure_target=="ship" then
+        readout(hud.extraction,"Мембрана · к катеру")
     elseif w.cargo>0 then
         readout(hud.extraction,w.beacon and w.beacon.taken and "Данные · к кораблю" or "К кораблю · радар")
     else
