@@ -435,14 +435,37 @@ function M.basin(paint,ellipse,x,y,rng,checkpoint)
     ellipse(flow+2,y+1,19,7,164,218,208,.19)
     for i=0,50 do
         if i%12==0 then checkpoint() end
-        local wide=8+i*.13
+        local lower=i/50
+        local wide=10+lower*6
         local cx=flow+sin(i*.18)*1.3+i*.06
+        -- One sheet leaves the lip; a darker fold separates the two thicker
+        -- ribbons as they fall. Backlight fades into impact spray at the pool.
+        local fold=-1.7+sin(i*.125)*1.25
         for dx=-floor(wide),floor(wide) do
             local edge=1-math.abs(dx)/(wide+1)
-            local streams=(sin(dx*.94+i*.11)+1)*.5
-            local fine=(sin(dx*2.7-i*.43)+1)*.5
-            paint(floor(cx+dx),upper+i,88+streams*81+fine*25,138+streams*57+fine*20,
-                151+streams*48+fine*17,edge*(.23+streams*.51)*(1-i*.0068))
+            local ribbon=max(0,1-math.abs(dx-fold+4.4)/6.7,
+                1-math.abs(dx-fold-5.3)/5.5)
+            local seam=max(0,1-math.abs(dx-fold)*.74)*max(0,1-math.abs(lower-.52)*2)
+            local filament=(sin(dx*1.41+i*.09)+sin(dx*3.1-i*.22)+2)*.25
+            local core=max(0,ribbon*.82+filament*.32-seam*.49)
+            local spray=max(0,(lower-.68)/.32)
+            local tone=core*103+spray*22
+            paint(floor(cx+dx),upper+i,102+tone,155+tone*.68,163+tone*.57,
+                edge^0.73*(.31+core*.52)*(1-spray*.13))
+        end
+    end
+    -- Irregular expanding broken crests, centered where the main sheet
+    -- strikes. Reuse the basin raster and avoid touching the shoreline.
+    for i=1,3 do
+        for step=1,28 do
+            local a=(step/29)*math.pi
+            local pulse=.5+.5*sin(step*1.53+salt*.17+i)
+            if pulse>.37 then
+                local ex=flow+3+cos(a)*(8+i*7)+sin(step*2.23+i)*1.4
+                local ey=y-1+sin(a)*(2+i*2.7)+i*1.1
+                ellipse(ex,ey,1.3+i*.52,.66+i*.10,229,242,223,
+                    (.20+.29*pulse)*(1-i*.15))
+            end
         end
     end
     for i=1,25 do
