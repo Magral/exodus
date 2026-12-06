@@ -1640,24 +1640,76 @@ local function ruin_chamber(self,r)
     slab(0,119,204,15,rock)
     slab(0,125,202,3,rim)
     if r.room=="hall" then
+        local open=r.west and r.east
+        local seal_dark=color(.065,.088,.087)
+        -- The two side channels are separate and follow the real relay
+        -- flags; the central seal only parts once both are carrying light.
+        slab(0,39,89,109,seam)
+        slab(0,39,73,97,darkness)
+        slab(0,94,83,8,rim)
+        slab(0,35,55,78,seal_dark)
         for side=-1,1,2 do
             local online=side==-1 and r.west or side==1 and r.east
-            slab(side*69,32,63,105,seam)
-            slab(side*69,30,51,96,darkness)
-            slab(side*69,86,59,3,online and cyan or rim)
-            slab(side*69,29,6,40,online and cyan or rock,side*14)
+            local lit=online and cyan or color(.29,.215,.147)
+            local stone_x=side*(open and 22 or 13)
+            slab(stone_x,38,26,74,rock,side*(open and 4 or 0))
+            slab(stone_x,62,18,3,rim)
+            slab(stone_x,21,18,3,seam)
+            slab(side*110,43,61,100,seam)
+            slab(side*110,41,49,86,darkness)
+            slab(side*110,88,55,4,online and cyan or rim)
+            slab(side*110,37,8,36,online and cyan or rock,side*14)
+            slab(side*70,63,31,9,darkness)
+            slab(side*52,52,10,29,darkness)
+            slab(side*42,40,20,8,darkness)
+            slab(side*68,63,28,3,lit)
+            slab(side*52,52,3,20,lit)
+            slab(side*41,40,18,3,lit)
+            slab(side*30,40,8,8,lit,45)
         end
-    elseif r.room=="west" or r.room=="east" then
-        local online=r[r.room]
+        if open then slab(0,37,12,69,color(.30,.66,.55,.44)) end
+        slab(0,-2,92,9,seam)
+        slab(0,0,81,2,open and cyan or rim)
+    elseif r.room=="west" then
+        local online=r.west
         local accent=online and cyan or rim
-        local side=r.room=="west" and -1 or 1
-        slab(side*37,-6,122,17,seam)
-        slab(side*37,28,84,66,rock)
-        slab(side*37,64,100,14,accent)
-        slab(side*37,68,31,31,darkness,45)
-        if online then glyph(side*37,68,r[r.room.."_key"],accent)
-        else slab(side*37,68,7,7,accent,45) end
-        slab(-side*44,18,98,8,seam,side*15)
+        -- Dry west masonry: a low horizontal relay built into the old stone.
+        slab(-16,-5,166,18,seam)
+        slab(-16,29,133,61,rock)
+        slab(-16,61,143,10,rim)
+        for i=0,3 do
+            local xx=-66+i*29
+            slab(xx,37,20,29,seam)
+            slab(xx,39,13,22,rock)
+            slab(xx,51,13,2,accent)
+        end
+        slab(-16,80,40,40,seam,45)
+        slab(-16,80,31,31,darkness,45)
+        slab(-16,60,8,14,accent)
+        if online then glyph(-16,80,r.west_key,accent)
+        else slab(-16,80,7,7,accent,45) end
+        slab(54,48,54,9,seam,-22)
+        slab(79,35,27,3,accent,-22)
+    elseif r.room=="east" then
+        local online=r.east
+        local accent=online and cyan or color(.45,.37,.28)
+        -- East relay: a suspended core hung between tall asymmetric ribs.
+        slab(24,56,94,120,seam)
+        slab(24,56,70,111,darkness)
+        slab(-14,62,10,98,rock,9)
+        slab(62,58,14,103,rock,-9)
+        slab(24,107,52,7,rock)
+        slab(24,92,8,26,accent)
+        slab(24,65,41,42,rock,45)
+        slab(24,65,33,33,darkness,45)
+        if online then glyph(24,65,r.east_key,accent)
+        else slab(24,65,7,7,accent,45) end
+        slab(24,34,8,36,accent)
+        slab(24,15,52,7,accent)
+        for i=1,3 do
+            slab(-54-i*12,74-i*10,8,58,color(.13,.21,.23,.55),-8)
+        end
+        slab(24,2,105,12,seam)
     elseif r.room=="vault" then
         slab(0,-3,122,15,seam)
         slab(0,22,93,36,rock)
