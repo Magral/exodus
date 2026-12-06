@@ -732,14 +732,17 @@ finish_probe
 # Leap only over the already-tested early story. This is a real two-slot
 # Defold save captured on Linux immediately after banking the forest core.
 # run-as writes only to the isolated, explicitly debuggable smoke app.
-fixture="$(dirname "${BASH_SOURCE[0]}")/fixtures/eridan-echo-stage3.profile"
-adb shell am force-stop "$package"
-save_a=$(adb shell run-as "$package" find . -type f -name profile_a | tr -d '\r')
-[[ "$save_a" =~ ^[.]/[a-zA-Z0-9_/.-]+/profile_a$ ]] ||
-    report_error "Missing smoke app save path for Echo fixture"
-for slot in a b; do
-    adb shell -T "run-as $package sh -c 'cat > ${save_a%a}$slot'" < "$fixture"
-done
+load_story_fixture() {
+    local fixture="$(dirname "${BASH_SOURCE[0]}")/fixtures/$1" save_a slot
+    adb shell am force-stop "$package"
+    save_a=$(adb shell run-as "$package" find . -type f -name profile_a | tr -d '\r')
+    [[ "$save_a" =~ ^[.]/[a-zA-Z0-9_/.-]+/profile_a$ ]] ||
+        report_error "Missing smoke app save path for $1"
+    for slot in a b; do
+        adb shell -T "run-as $package sh -c 'cat > ${save_a%a}$slot'" < "$fixture"
+    done
+}
+load_story_fixture eridan-echo-stage3.profile
 
 start_phase landscape-16x9-echo 540x960 960 540 "READY credits=163 expeditions=3 module=pulse"
 tap 1073 265
@@ -797,4 +800,89 @@ wait_log "LANDED seed="
 wait_log "PRESSURE NAV objective=station"
 adb exec-out screencap -p > "$reports/$phase-pressure-radar.png"
 finish_probe
-echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner and Echo'
+# Riskiest part of the new side branch: an unfinished three-ring state must
+# survive a process restart, and pickup must not be a banked journal entry.
+load_story_fixture eridan-observatory-stage5.profile
+start_phase landscape-16x9-observatory 540x960 960 540 "READY credits=0 expeditions=0 module=pulse"
+tap 1073 265
+wait_log "FIELD JOURNAL stage=5"
+wait_log "OBSERVATORY JOURNAL banked=false"
+sleep .35
+focused_game || report_error "Lost game focus before opening the observatory orbit"
+tap 610 113
+wait_log "JOURNAL ROUTE planet=1:4 target=observatory"
+wait_log "PLANET system=1 orbit=4 landable=true"
+if grep -Fq 'EXODUS TOUCH LANDED' "$log"; then
+    report_error "The observatory journal started a landing"
+fi
+sleep .35
+tap 810 200
+wait_log "LANDED seed=75556465 planet=1:4 biome=forest" 1 40
+wait_log "RUIN ANCHOR x=390 y=246"
+station_move_x 385 24
+tap 640 80
+wait_log "RUIN ROOM entry"
+tap 890 415
+wait_log "RUIN ROOM hall"
+tap 890 453
+wait_log "RUIN ROOM west"
+tap 890 452
+wait_log "RUIN ROOM west" 2
+tap 890 248
+wait_log "RUIN ROOM hall" 2
+tap 890 399
+wait_log "RUIN ROOM east"
+tap 890 452
+wait_log "RUIN ROOM east" 2
+tap 890 248
+wait_log "RUIN ROOM hall" 3
+tap 890 291
+wait_log "RUIN ROOM observatory"
+wait_log "OBSERVATORY RINGS 1,1,1 target=2,1,2"
+adb exec-out screencap -p > "$reports/$phase-rings.png"
+tap 890 454
+wait_log "OBSERVATORY RINGS 2,1,1 target=2,1,2"
+adb exec-out screencap -p > "$reports/$phase-partial.png"
+if grep -Fq 'EXODUS TOUCH OBSERVATORY CHART' "$log"; then
+    report_error "Turning a ring collected or banked the chart"
+fi
+finish_probe
+
+start_phase landscape-16x9-observatory-resume 540x960 960 540 "READY credits=0 expeditions=1 module=pulse"
+wait_log "RESTORED cargo=1 x="
+tap 640 316
+wait_log "RESUME x="
+tap 640 80
+wait_log "RUIN ROOM entry"
+tap 890 415
+wait_log "RUIN ROOM hall"
+tap 890 291
+wait_log "OBSERVATORY RINGS 2,1,1 target=2,1,2"
+adb exec-out screencap -p > "$reports/$phase-restored.png"
+tap 890 356
+wait_log "OBSERVATORY RINGS 2,1,2 target=2,1,2"
+tap 890 293
+wait_log "OBSERVATORY CHART cargo=2 value=32"
+if grep -Fq 'EXODUS TOUCH OBSERVATORY CHART BANKED' "$log"; then
+    report_error "Picking up the chart paid the reward before extraction"
+fi
+adb exec-out screencap -p > "$reports/$phase-chart.png"
+tap 640 123
+wait_log "RUIN ANCHOR x=390 y=246"
+station_move_x 110 24
+wait_log "SETTLEMENT outcome=extracted reward=32" 1 16
+wait_log "OBSERVATORY CHART BANKED"
+wait_log "SAVED credits=32 expeditions=1"
+wait_log "TERMINAL BACKUP saved=true"
+finish_probe
+
+start_phase landscape-16x9-observatory-banked 540x960 960 540 "READY credits=32 expeditions=1 module=pulse"
+grep -Fq 'EXODUS: bootstrap ready; state=SHIP' "$log" ||
+    report_error "The banked observatory expedition was restored"
+tap 1073 265
+wait_log "FIELD JOURNAL stage=5"
+wait_log "OBSERVATORY JOURNAL banked=true"
+sleep .35
+adb exec-out screencap -p > "$reports/$phase-journal.png"
+finish_probe
+echo 'EXODUS ANDROID TOUCH PASSED: both formats, recovery, ruins, contract, scanner, Echo and observatory'

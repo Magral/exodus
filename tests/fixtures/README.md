@@ -11,3 +11,13 @@ The Android touch probe copies it into both slots of its disposable smoke app
 after the early-story tests. From that point the route, fight, cargo, cold
 resume and payout run through the normal game on Android. No fixture is part
 of the regular game bundle or reads any user save.
+
+## Состояние перед обсерваторией
+
+`eridan-observatory-stage5.profile` — новый профиль Defold 1.14.1, записанный
+в Linux через штатное хранилище для теста. Он содержит только синтетические
+отметки пяти предыдущих этапов, 0 кредитов, 0 экспедиций и не содержит
+активной вылазки. Ни одно кольцо ещё не повёрнуто, карта не доставлена.
+Обе копии профиля в изолированном Android smoke-приложении заменяются перед
+проверкой. Маршрут, головоломка, перезапуск, эвакуация и начисление идут
+через обычный интерфейс; в игровой APK этот файл не включается.

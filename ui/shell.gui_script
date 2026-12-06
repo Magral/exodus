@@ -274,6 +274,7 @@ draw_field_journal=function(self)
         end)
     elseif stage==5 then
         local chart=self.profile.chart_logged==true
+        probe(self,"OBSERVATORY JOURNAL banked=%s",tostring(chart))
         text(self,640,161,chart and "КАРТА НЕБА НА БОРТУ · ОБСЕРВАТОРИЯ ИЗУЧЕНА"
             or "ПОСЛЕ МЕМБРАНЫ · ЛЕСНАЯ ОБСЕРВАТОРИЯ",.65,chart and GREEN or AMBER)
         if profile.observatory_available(self.profile) and not self.profile.active then
@@ -1826,8 +1827,9 @@ draw_ruin=function(self,message)
             local index=i
             if not o.taken then
                 button(self,890,454-(i-1)*49,358,name.." · "..ruins.glyphs[o.rings[i]],function()
-                    if ruins.turn_ring(r,index) then record() end
-                    draw_ruin(self)
+                    local turned=ruins.turn_ring(r,index)
+                    local saved=turned and record()
+                    draw_ruin(self,turned and not saved and "Кольцо повёрнуто. Сохранение недоступно." or nil)
                 end,42)
             end
         end
