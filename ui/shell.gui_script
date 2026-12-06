@@ -89,7 +89,7 @@ local function clear(self)
     self.release_notice=nil
     self.water_nodes=nil
     self.view_root,self.view_x,self.view_y=nil,nil,nil
-    self.view_clip,self.view_width,self.frame_bg=nil,nil,nil
+    self.view_clip,self.view_width,self.view_height,self.frame_bg=nil,nil,nil,nil
 end
 local function button(self,x,y,w,label,fn)
     local n=rect(self,x,y,w,62,color(.11,.29,.36))
@@ -716,6 +716,7 @@ local function create_hud(self)
     local hp=meter(self,161,674,177,"Здоровье",color(.86,.27,.25),.25)
     local shield=meter(self,161,638,177,"Щит",color(.26,.65,.89))
     local planet=self.world.planet
+    rect(self,640,658,355,72,color(.022,.035,.048,.94))
     text(self,640,675,planet.starter and "ЭРИДАН IV" or planet.name,1.02,WHITE)
     local biome_caption=text(self,640,643,planet.starter and "ЛЕСНОЙ БИОМ · РАЗВЕДКА" or (planet.biome_label.." · РАЗВЕДКА"),.53,MUTED)
     rect(self,1003,659,219,82,color(.022,.035,.048,.96))
@@ -849,17 +850,17 @@ end
 
 local function update_aperture(self,width)
     local w,h=expedition.width,expedition.height
-    local next_width=viewport.aperture(w,width)
+    local next_width,next_height=viewport.aperture(w,h,width)
     if self.view_width==next_width then return end
-    self.view_width=next_width
-    gui.set_size(self.view_clip,v(next_width,h))
+    self.view_width,self.view_height=next_width,next_height
+    gui.set_size(self.view_clip,v(next_width,next_height))
     probe(self,"FIELD WIDTH %.0f",next_width)
 end
 
 local function follow_world(self,dt)
     local player=self.world.player
     self.view_x,self.view_y=viewport.follow(self.view_x,self.view_y,player.x,player.y,
-        expedition.width,expedition.height,dt,self.view_width)
+        expedition.width,expedition.height,dt,self.view_width,self.view_height)
     -- The root is a child of the clip centered at (ox+w/2,oy+h/2).
     -- All artwork retains the unzoomed coordinates assigned at construction.
     gui.set_position(self.view_root,v(-viewport.zoom*(ox+self.view_x),-viewport.zoom*(oy+self.view_y)))
@@ -1462,6 +1463,7 @@ draw_world=function(self)
     if self.world.guardian then hint="Радар: сиреневый ромб — страж архива" end
     if self.world.anomaly then hint="Радар: ромбы — жилы · жёлтый — маяк · сиреневый круг — разлом" end
     if self.world.echo then hint="Радар: голубое кольцо — Эхо станции" end
+    rect(self,555,80,540,32,color(.022,.035,.048,.89))
     local hint_node=text(self,555,80,hint,.57,MUTED)
     if anchor then
         self.hud.ruin_caption=button(self,640,80,254,is_station and "Войти на станцию" or "Войти в руины",function()
@@ -2092,8 +2094,9 @@ local function press(self,source,a)
     if self.state.paused or not self.stick_base or not a.screen_x or not a.screen_y then return end
     local pos=gui.screen_to_local(self.stick_base,v(a.screen_x,a.screen_y))
     local field_left=ox+(expedition.width-self.view_width)*.5
+    local field_bottom=oy+(expedition.height-self.view_height)*.5
     if pos.x<field_left or pos.x>field_left+self.view_width
-        or pos.y<oy or pos.y>oy+expedition.height then return end
+        or pos.y<field_bottom or pos.y>field_bottom+self.view_height then return end
     self.pointer,self.touch_id,self.stick_origin=source,a.id,pos
     if source==TOUCH then probe(self,"BEGIN x=%.1f y=%.1f",pos.x,pos.y) end
     gui.set_position(self.stick_base,pos)
