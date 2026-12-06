@@ -3,6 +3,7 @@ local volume=require "visual_core.volume_sprite"
 local shadow=require "visual_core.shadow"
 local lander=require "presentation.lander"
 local M={size=96}
+local function byte(v) return math.floor(math.max(0,math.min(255,v))+.5) end
 local function ell(x,y,rx,ry,angle)
     return {x=x,y=y,rx=rx,ry=ry,angle=angle}
 end
@@ -89,10 +90,52 @@ function M.rasterize(kind)
                     if x>=29 and x<34 and y>=48 and y<52 then r,g,b=192,133,61 end
                     if x>45 and x<58 and y>=57 and y<=60 then r,g,b=168,126,69 end
                 elseif kind=="ice_fauna" then
+                    -- Overlapping ice-armour plates, a darker flexible underside
+                    -- and recessed seams. All colour changes stay inside the
+                    -- existing volume coverage; no extra texture or glow nodes.
+                    local u=(x-47)/24
+                    local v=(y-54+(x-47)*.18)/16
+                    if u*u+v*v<1 then
+                        local seam=math.abs((x+y*.22+1)%10-1)
+                        if v>.35 then
+                            r,g,b=r*.63,g*.71,b*.78
+                        elseif seam<1 then
+                            r,g,b=r*.54,g*.64,b*.72
+                        elseif seam<2.1 then
+                            r,g,b=r*.84+24,g*.91+22,b*.91+22
+                        else
+                            local facet=(x+y*.22)%10/10
+                            r,g,b=r*(.86+.15*facet),g*(.90+.13*facet),b*(.94+.10*facet)
+                        end
+                    elseif y>63 then
+                        r,g,b=r*.72,g*.79,b*.84
+                    end
+                    -- Eye is a tiny local accent rather than a full-body glow.
                     if (x-70)^2+(y-47)^2<7 then r,g,b=163,222,230 end
-                elseif (x-42)^2+(y-28)^2<6 or (x-54)^2+(y-28)^2<6 then r,g,b=217,97,46 end
+                    if (x-70)^2+(y-47)^2<2 then r,g,b=210,240,243 end
+                else
+                    -- Forest chitin: a central dorsal ridge, curved transverse
+                    -- plates and darker articulated limbs; the warm base is
+                    -- preserved so the creature separates from green vegetation.
+                    local u=(x-48)/18
+                    local v=(y-49)/24
+                    if u*u+v*v<1 then
+                        local seam=math.abs((y+u*u*5)%9-1)
+                        local ridge=math.max(0,1-math.abs(u)*3.2)
+                        if seam<.9 then
+                            r,g,b=r*.52,g*.52,b*.56
+                        elseif seam<2 then
+                            r,g,b=r*.90+27,g*.87+16,b*.85+9
+                        else
+                            r,g,b=r*(.90+ridge*.14),g*(.91+ridge*.12),b*(.92+ridge*.10)
+                        end
+                    elseif math.abs(x-48)>17 then
+                        r,g,b=r*.65,g*.69,b*.70
+                    end
+                    if (x-42)^2+(y-28)^2<6 or (x-54)^2+(y-28)^2<6 then r,g,b=217,97,46 end
+                end
             end
-            out[#out+1]=string.char(r,g,b,a)
+            out[#out+1]=string.char(byte(r),byte(g),byte(b),a)
         end
     end
     return table.concat(out)
